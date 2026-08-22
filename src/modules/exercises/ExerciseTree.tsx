@@ -6,7 +6,7 @@ const HAS_MAP = new Set<string>(MAPPED_GROUPS);
 
 // Muscle group → Primary muscle → Variation → Exercises, mirroring the app's
 // add-exercise browser so the full default structure is visible.
-const GROUP_ORDER = ['chest', 'back', 'shoulders', 'legs', 'core', 'biceps', 'triceps', 'forearms', 'focus', 'other'];
+const GROUP_ORDER = ['chest', 'back', 'shoulders', 'legs', 'core', 'biceps', 'triceps', 'forearms', 'focus', 'cardio', 'other'];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 interface FamNode { key: string; name: string; sort: number; exercises: ContentExercise[] }
@@ -66,9 +66,6 @@ export default function ExerciseTree({
       const anatomical = e.primary_muscle_id ? catalog.musclesById.get(e.primary_muscle_id) : undefined;
       const collection = !anatomical && e.collection_id ? catalog.musclesById.get(e.collection_id) : undefined;
       const m = anatomical ?? collection;
-      const muscleKey = m?.id ?? '_none';
-      const muscleName = m?.name ?? 'No primary muscle';
-      const muscleSort = m?.sort_order ?? 999;
 
       // Warm-ups and stretches have no primary muscle — they file by GROUP —
       // so this used to put every one of them under Collections and nowhere
@@ -79,26 +76,54 @@ export default function ExerciseTree({
       // chest stretch really is chest AND shoulders, and showing it once under
       // whichever came first would answer "are there chest stretches?" wrongly
       // for one of them.
-      const filedGroups = e.primary_groups_raw?.length
-        ? e.primary_groups_raw
-        : [m?.group_raw ?? 'other'];
+      const groupFiled = !anatomical && !!e.primary_groups_raw?.length;
+      const filedGroups = groupFiled
+        ? e.primary_groups_raw!
+        // Cardio with neither a muscle nor a collection gets its own group
+        // rather than "Other / No primary muscle". Guarded on having no home at
+        // all, so Yoga — cardio-typed AND tagged Mobility — stays under Mobility.
+        : [m?.group_raw ?? (e.type_raw === 'cardio' ? 'cardio' : 'other')];
 
       for (const group of filedGroups) {
+        // Within a group, a group-filed exercise sits under the HEADS it tags,
+        // matching how the app sections these. No rule to duplicate here about
+        // which groups keep heads: the data already says it. A chest stretch
+        // tags no chest head, so it falls straight under CHEST — a headless
+        // node — exactly as the app renders it.
+        const nodes = groupFiled
+          ? (e.secondary_muscle_ids
+              .map((id) => catalog.musclesById.get(id))
+              .filter((h) => h?.group_raw === group) as (typeof m)[])
+          : [m];
+        if (!nodes.length) nodes.push(undefined);
+
         if (!tree.has(group)) tree.set(group, new Map());
         const groupMap = tree.get(group)!;
-        if (!groupMap.has(muscleKey)) groupMap.set(muscleKey, { name: muscleName, sort: muscleSort, fams: new Map(), loose: [] });
-        const bucket = groupMap.get(muscleKey)!;
 
-        if (e.movement_family_key) {
-          if (!bucket.fams.has(e.movement_family_key)) bucket.fams.set(e.movement_family_key, []);
-          bucket.fams.get(e.movement_family_key)!.push(e);
-        } else bucket.loose.push(e);
+        for (const node of nodes) {
+          // '_group' is "filed here, but under no head" and draws no header;
+          // '_none' is genuinely homeless and says so.
+          const muscleKey = node?.id ?? (groupFiled ? '_group' : '_none');
+          const muscleName = node?.name ?? (groupFiled ? '' : 'No primary muscle');
+          const muscleSort = node?.sort_order ?? 999;
+
+          if (!groupMap.has(muscleKey)) groupMap.set(muscleKey, { name: muscleName, sort: muscleSort, fams: new Map(), loose: [] });
+          const bucket = groupMap.get(muscleKey)!;
+
+          if (e.movement_family_key) {
+            if (!bucket.fams.has(e.movement_family_key)) bucket.fams.set(e.movement_family_key, []);
+            bucket.fams.get(e.movement_family_key)!.push(e);
+          } else bucket.loose.push(e);
+        }
       }
     }
 
     return GROUP_ORDER.filter((g) => tree.has(g)).map((g) => {
       const groupMap = tree.get(g)!;
-      let count = 0;
+      // DISTINCT exercises, not summed bucket sizes: one stretch that tags two
+      // heads of the same group is listed under both, and counting it twice
+      // would say Back has more content than it has.
+      const seen = new Set<string>();
       const muscles: MuscleNode[] = [...groupMap.entries()]
         .map(([id, b]) => {
           const families: FamNode[] = [...b.fams.entries()]
@@ -109,11 +134,12 @@ export default function ExerciseTree({
               exercises: list.sort(byName),
             }))
             .sort((a, b) => a.sort - b.sort);
-          count += b.fams.size ? [...b.fams.values()].reduce((n, l) => n + l.length, 0) : 0;
-          count += b.loose.length;
+          for (const list of b.fams.values()) for (const e of list) seen.add(e.id);
+          for (const e of b.loose) seen.add(e.id);
           return { id, name: b.name, sort: b.sort, families, loose: b.loose.sort(byName) };
         })
         .sort((a, b) => a.sort - b.sort);
+      const count = seen.size;
       return { key: g, label: g === 'focus' ? 'Collections' : cap(g), count, muscles };
     });
   }, [catalog, groupFilter, kindFilter]);
@@ -145,7 +171,10 @@ export default function ExerciseTree({
           <div className="divide-y divide-slate-100">
             {g.muscles.map((m) => (
               <div key={m.id} className="px-3 py-2">
-                {m.id === '_none' ? (
+                {/* '_group' is filed under this group with no head named —
+                    the group heading above it is already the answer, so it
+                    draws nothing rather than a redundant second label. */}
+                {m.id === '_group' ? null : m.id === '_none' ? (
                   <div className="mb-1 px-1 text-sm font-bold text-slate-900">{m.name}</div>
                 ) : (
                   <button
