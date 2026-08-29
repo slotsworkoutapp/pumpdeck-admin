@@ -51,21 +51,24 @@ export default function ExercisesList() {
   }, []);
 
   const issues = useMemo(() => (catalog ? validateCatalog(catalog) : []), [catalog]);
-  /// Filter chips: the eight muscle groups, then every training type the
-  /// catalog defines, then Cardio.
+  /// Filter chips: the eight muscle groups, then every collection the catalog
+  /// defines.
   ///
-  /// Training types were one lumped "Focus" chip, which hid what was actually
-  /// in there — Mobility, Plyometrics and Conditioning are as different from
-  /// each other as chest is from legs. They're read from the catalog rather
-  /// than listed here, so adding a fourth in the Muscles editor gives it a chip
-  /// with no code change.
+  /// Collections were one lumped "Focus" chip, which hid what was actually in
+  /// there — Mobility, Plyometrics and Conditioning are as different from each
+  /// other as chest is from legs. They're read from the catalog rather than
+  /// listed here, so adding one in the Muscles editor gives it a chip with no
+  /// code change.
   ///
-  /// Cardio isn't a training type at all: it's an exercise TYPE, and most
-  /// cardio has no primary muscle. It earns a chip because that's how people
-  /// look for it, not because the data groups it that way.
+  /// There was a hardcoded Cardio chip here too, filtering on the cardio
+  /// exercise TYPE, from when cardio had no collection to be filed under. Cardio
+  /// is a real collection now, so it arrives through `focuses` like the rest and
+  /// the hardcoded one rendered a SECOND identical chip. Both filtered the same
+  /// ten exercises, since every cardio-typed exercise is in the collection.
   const chips = useMemo(() => {
     const FOCUS_EMOJI: Record<string, string> = {
       Mobility: '🧘', Plyometrics: '⚡', Conditioning: '🔥',
+      Cardio: '🏃', Power: '💥',
     };
     const groups = GROUP_ORDER.map((g) => ({
       value: g, label: cap(g), color: GROUP_COLORS[g] ?? '#8B5CF6', map: g, emoji: '',
@@ -80,11 +83,7 @@ export default function ExercisesList() {
         map: null as string | null,
         emoji: FOCUS_EMOJI[m.name] ?? '✨',
       }));
-    return [
-      ...groups,
-      ...focuses,
-      { value: 'cardio', label: 'Cardio', color: '#0EA5E9', map: null as string | null, emoji: '🏃' },
-    ];
+    return [...groups, ...focuses];
   }, [catalog]);
 
 
