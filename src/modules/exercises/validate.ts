@@ -13,7 +13,17 @@ export function validateCatalog(c: Catalog): Issue[] {
   const familyMemberCount = new Map<string, number>();
   const targetedMuscleIds = new Set<string>();
 
-  for (const e of c.exercises) {
+  // Only what SHIPS. `enabled` is how content is retired — the snapshot
+  // exporter and the app's catalog seeder both filter on it — so a disabled
+  // row is already gone as far as users are concerned. Validating it reported
+  // nine dead variations as "has no exercises" after their members were
+  // deliberately moved out, which is the report describing a decision back to
+  // the person who made it.
+  const exercises = c.exercises.filter((e) => e.enabled !== false);
+  const families = c.families.filter((f) => f.enabled !== false);
+  const enabledFamilyKeys = new Set(families.map((f) => f.key));
+
+  for (const e of exercises) {
     // Every non-cardio exercise needs a home: a primary muscle OR a collection.
     // Burpees and mobility work have no honest primary muscle — the collection
     // is what files them, and demanding a muscle is what mis-filed them before.
@@ -54,8 +64,11 @@ export function validateCatalog(c: Catalog): Issue[] {
     if (e.primary_muscle_id) targetedMuscleIds.add(e.primary_muscle_id);
     // Family, if set, must resolve.
     if (e.movement_family_key) {
-      if (!c.familiesByKey.has(e.movement_family_key)) {
-        issues.push({ severity: 'error', entity: e.name, message: `References unknown family "${e.movement_family_key}".` });
+      // Checked against the ENABLED families: a live exercise pointing at a
+      // retired one ships a variation the app can't resolve, which is the same
+      // failure as pointing at one that never existed.
+      if (!enabledFamilyKeys.has(e.movement_family_key)) {
+        issues.push({ severity: 'error', entity: e.name, message: `References unknown or retired family "${e.movement_family_key}".` });
       }
       familyMemberCount.set(e.movement_family_key, (familyMemberCount.get(e.movement_family_key) ?? 0) + 1);
     }
@@ -88,7 +101,7 @@ export function validateCatalog(c: Catalog): Issue[] {
   // Kickback are real movements a user fills out with their own exercises, and
   // the family is what gives them somewhere to put them. Flagging those made
   // the report noisy enough to stop reading, which costs more than it caught.
-  for (const f of c.families) {
+  for (const f of families) {
     // The virtual "group.<x>" families are group slots, not real movement
     // families — they resolve to every exercise in the group at log time, so
     // "no exercises" here is expected, not a problem.
@@ -100,6 +113,7 @@ export function validateCatalog(c: Catalog): Issue[] {
 
   // Anatomical muscles that no exercise targets.
   for (const m of c.muscles) {
+    if (m.enabled === false) continue;
     if (m.group_raw !== 'focus' && !targetedMuscleIds.has(m.id)) {
       issues.push({ severity: 'warning', entity: m.name, message: 'No exercise targets this muscle.' });
     }
