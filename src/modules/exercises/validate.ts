@@ -59,9 +59,16 @@ export function validateCatalog(c: Catalog): Issue[] {
       }
       familyMemberCount.set(e.movement_family_key, (familyMemberCount.get(e.movement_family_key) ?? 0) + 1);
     }
-    // Sanity on rest — but cardio and mobility (warm-up/cool-down) are meant to
-    // have zero rest, so don't flag those.
-    const zeroRestOk = e.type_raw === 'cardio' || e.kind_raw === 'warmup' || e.kind_raw === 'cooldown';
+    // Sanity on rest — but plenty of things are MEANT to have none. Cardio and
+    // warm-up/cool-down work never rested; neither does anything in a
+    // collection, which is where mobility lives now that it's filed by
+    // collection rather than by kind. Without that last clause Yoga was
+    // reported for a 0 that's simply correct.
+    const zeroRestOk =
+      e.type_raw === 'cardio' ||
+      e.kind_raw === 'warmup' ||
+      e.kind_raw === 'cooldown' ||
+      !!e.collection_id;
     if (e.default_rest_seconds < 0 || (e.default_rest_seconds === 0 && !zeroRestOk)) {
       issues.push({ severity: 'warning', entity: e.name, message: 'Rest is 0 or negative.' });
     }
@@ -73,17 +80,21 @@ export function validateCatalog(c: Catalog): Issue[] {
     }
   }
 
-  // A "variation" with fewer than 2 members isn't really a variation.
+  // An EMPTY family is broken — it renders a variation header with nothing
+  // under it, and a slot pointing at it resolves to nothing at log time.
+  //
+  // A one-member family is not. It used to be flagged as "not a real
+  // variation", but a shipped catalog is a starting point: Decline Fly and
+  // Kickback are real movements a user fills out with their own exercises, and
+  // the family is what gives them somewhere to put them. Flagging those made
+  // the report noisy enough to stop reading, which costs more than it caught.
   for (const f of c.families) {
     // The virtual "group.<x>" families are group slots, not real movement
     // families — they resolve to every exercise in the group at log time, so
     // "no exercises" here is expected, not a problem.
     if (f.key.startsWith('group.')) continue;
-    const n = familyMemberCount.get(f.key) ?? 0;
-    if (n === 0) {
+    if ((familyMemberCount.get(f.key) ?? 0) === 0) {
       issues.push({ severity: 'warning', entity: f.display_name, message: `Family "${f.key}" has no exercises.` });
-    } else if (n === 1) {
-      issues.push({ severity: 'warning', entity: f.display_name, message: `Family "${f.key}" has only 1 exercise (not a real variation).` });
     }
   }
 
