@@ -204,8 +204,19 @@ export default function ExerciseTree({
                       </div>
                     </div>
                   ))}
+                  {/* Exercises in no variation are SIBLINGS of the variations,
+                      not members of one — so they sit at the variation-header
+                      indent, not the member indent. They used to share the
+                      members' `ml-3 pl-2` and differ only by a transparent left
+                      rule, which read as "the last variation also contains
+                      these": Wall Sit looked like a second Leg Extension. */}
                   {m.loose.length > 0 && (
-                    <div className="ml-3 border-l-2 border-transparent pl-2">
+                    <div>
+                      {m.families.length > 0 && (
+                        <div className="mb-0.5 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                          No variation
+                        </div>
+                      )}
                       {m.loose.map((e) => (
                         <ExRow key={e.id} e={e} secondary={secondaryOf(e)} collection={collectionOf(e)} poster={posters.get(e.id)} onOpen={onOpen} />
                       ))}
