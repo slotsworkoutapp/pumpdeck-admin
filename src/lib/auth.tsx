@@ -41,16 +41,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let cancelled = false;
+    // Race the check against a timeout so a stalled request can never leave
+    // the gate stuck on "Checking access…" forever.
+    const runCheck = () =>
+      Promise.race([
+        supabase.rpc('is_admin_me'),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('is_admin_me timed out')), 15000)
+        ),
+      ]);
+
     (async () => {
       try {
-        // Race the check against a timeout so a stalled request can never leave
-        // the gate stuck on "Checking access…" forever.
-        const result = await Promise.race([
-          supabase.rpc('is_admin_me'),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('is_admin_me timed out')), 10000)
-          ),
-        ]);
+        let result;
+        try {
+          result = await runCheck();
+        } catch {
+          // Coming back to a tab that sat closed for hours, the access token is
+          // expired. Force the refresh and try once more before treating this
+          // as a failure at all.
+          if (cancelled) return;
+          await supabase.auth.refreshSession().catch(() => {});
+          if (cancelled) return;
+          result = await runCheck();
+        }
         if (cancelled) return;
         const { data, error } = result;
         if (error) throw error;
@@ -58,14 +72,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         if (cancelled) return;
         console.error('Admin check failed:', e);
-        // A rejected check usually means the stored token is expired/revoked.
-        // Verify against the server; if the session is truly dead, sign out so
-        // the user lands on Sign in and can re-auth instead of hanging.
+        // ONLY a definitive rejection may sign the user out. `signOut()`
+        // discards the refresh token, so doing it on a timeout or a network
+        // blip permanently ends a session that was still good — which is why
+        // the dashboard kept asking for a fresh magic link every few hours.
+        // `getUser()` reports a network failure as `{ user: null, error }`
+        // too, so the error has to be inspected rather than ignored.
         try {
-          const { data: u } = await supabase.auth.getUser();
-          if (!u?.user) await supabase.auth.signOut();
+          const { data: u, error } = await supabase.auth.getUser();
+          const status = (error as { status?: number } | null)?.status;
+          const rejected = status === 401 || status === 403;
+          if (rejected || (!error && !u?.user)) await supabase.auth.signOut();
         } catch {
-          /* getUser itself failed — fall through to not-admin */
+          /* network failure — keep the session; the next load retries */
         }
         if (!cancelled) setIsAdmin(false);
       }
