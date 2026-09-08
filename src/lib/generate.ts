@@ -106,7 +106,12 @@ function slotMuscle(s: ContentSlot, familyMuscle: Map<string, string>): string {
 // so we balance them as ONE unit — otherwise splitting chest into upper/mid/lower
 // crowds out triceps on a push day. The rest (legs, back, shoulders) are
 // DIVISIBLE — a squat doesn't hit calves, a row doesn't hit rear delts — so those
-// balance per muscle. Matches the group-slot eligibility.
+// balance per muscle.
+//
+// NOT the same list as INTERCHANGEABLE_GROUPS (which groups you may slot whole),
+// and don't resync them: shoulders is slottable, because picking any delt
+// exercise at the gym is a real instruction, but still divisible here, because
+// a press left to itself would never reach the rear delt.
 const UNIFIED_GROUPS = new Set(['chest', 'biceps', 'triceps', 'core', 'forearms']);
 
 // The key the round-robin balances on: the group for unified groups, the specific

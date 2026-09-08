@@ -13,8 +13,10 @@ import { COVERAGE_GROUPS, GROUP_LABEL, perGroupSets, groupTarget, coverageStatus
 
 const HAS_MAP = new Set<string>(GROUP_ORDER);
 // Groups you can slot as a WHOLE group ("Biceps" = pick any biceps exercise).
-// Only the interchangeable ones — legs/back/shoulders are too broad.
-const INTERCHANGEABLE_GROUPS = new Set(['chest', 'biceps', 'triceps', 'core', 'forearms']);
+// Shoulders is here because three delts ARE interchangeable in a way quads and
+// calves are not, and a 2- or 3-day week rarely has room to name one head.
+// Legs and back stay out. Mirrors ExerciseFamilies.interchangeableSlotGroups.
+const INTERCHANGEABLE_GROUPS = new Set(['chest', 'shoulders', 'biceps', 'triceps', 'core', 'forearms']);
 // The three session lengths the app actually offers — the whole scenario grid.
 const TIMES = [30, 45, 60];
 
