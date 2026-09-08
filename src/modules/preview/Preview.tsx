@@ -28,6 +28,19 @@ function fitRamp(ramp: number[] | null | undefined, sets: number): number[] | nu
   const out = Array.from({ length: sets }, (_, i) => ramp[i] ?? ramp[ramp.length - 1]);
   return out.every((r) => r === out[0]) ? null : out;
 }
+/// Fill in a whole-group slot's display fields from its key. Applied on READ as
+/// well as on write, so rows already saved with the raw key as their label
+/// ("group.shoulders", no group, no map) come good without being re-added.
+function resolveGroupSlots(days: LockedDay[]): LockedDay[] {
+  return days.map((d) => ({
+    ...d,
+    slots: d.slots.map((s) => {
+      if (!s.familyKey?.startsWith('group.')) return s;
+      const g = s.familyKey.slice('group.'.length);
+      return { ...s, muscle: g, label: GROUP_LABEL[g] ?? g, group: g, kind: 'variation' };
+    }),
+  }));
+}
 /// "10, 8, 6" for a ramp, or just "10" when every set matches.
 function repsLabel(reps: number, ramp: number[] | null | undefined): string {
   return ramp?.length ? ramp.join(', ') : String(reps);
@@ -221,13 +234,16 @@ export default function Preview() {
   }
 
   const liveProgram = split && goal && active ? generateProgram(split, recipes, goal, active.minutes, catalog) : [];
-  const program = hasCustom ? (lockedMap[activeId] as unknown as GenDay[]) : liveProgram;
+  const program = hasCustom ? (resolveGroupSlots(lockedMap[activeId]) as unknown as GenDay[]) : liveProgram;
 
   // --- Per-scenario editing: everything below writes THIS scenario's locked
   // program (auto-locking/freezing the current program first), so no other split
   // is affected. A deep-copied editable base + a single save path.
   function lockedBase(): LockedDay[] {
-    return (lockedMap[activeId] ?? toLockShape(liveProgram)).map((d) => ({ ...d, slots: [...d.slots] }));
+    // Repaired here too, not just for display: this is what gets written back,
+    // so the next edit of the day persists the fix instead of re-saving the
+    // raw key as the label.
+    return resolveGroupSlots(lockedMap[activeId] ?? toLockShape(liveProgram)).map((d) => ({ ...d, slots: [...d.slots] }));
   }
   // Re-shape the OTHER goal's program to match this structure (same variations,
   // order, days, SETS), keeping its own reps/rest where a slot matches and
@@ -286,6 +302,15 @@ export default function Preview() {
     if (slotKind === 'muscle') {
       const m = catalog!.musclesById.get(key);
       return { familyKey: null, muscleId: key, sets, reps, rest, muscle: key, label: m?.name ?? key, group: m?.group_raw ?? null, kind: 'muscle', slotId: null };
+    }
+    // A whole-group slot rides on the variation shape but its key is reserved
+    // ("group.shoulders"), not a real family — so familiesByKey has nothing for
+    // it and the label fell back to the raw key with no group, hence no map.
+    // Resolved from the key itself, matching what collapseUnifiedGroups does
+    // for the ones the generator produces.
+    const groupKey = key.startsWith('group.') ? key.slice('group.'.length) : null;
+    if (groupKey) {
+      return { familyKey: key, muscleId: null, sets, reps, rest, muscle: groupKey, label: GROUP_LABEL[groupKey] ?? groupKey, group: groupKey, kind: 'variation', slotId: null };
     }
     const fam = catalog!.familiesByKey.get(key);
     return { familyKey: key, muscleId: null, sets, reps, rest, muscle: familyMuscle[key], label: fam?.display_name ?? key, group: fam?.muscle_group_raw ?? null, kind: 'variation', slotId: null };
