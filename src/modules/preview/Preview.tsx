@@ -782,19 +782,6 @@ function Stepper({ label, value, min, step, suffix, onChange }: {
   );
 }
 
-// A slim drop target between/around slots that expands when dragged over.
-function DropZone({ onDrop }: { onDrop: () => void }) {
-  const [over, setOver] = useState(false);
-  return (
-    <li
-      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(true); }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); onDrop(); }}
-      className={`mx-3 rounded transition-all ${over ? 'my-1 h-7 border-2 border-dashed border-indigo-400 bg-indigo-50' : 'h-1.5 bg-slate-100'}`}
-    />
-  );
-}
-
 function DayCard({ day, recipeId, busy, onOpenEditor, onRemoveSlot, dragging, onSlotDragStart, onDragEnd, onDropAt, allMuscles, muscleIds, onMusclesChange }: {
   day: GenDay;
   recipeId?: string;
@@ -810,6 +797,9 @@ function DayCard({ day, recipeId, busy, onOpenEditor, onRemoveSlot, dragging, on
   onDragEnd: () => void;
   onDropAt: (weekday: number, index: number) => void;
 }) {
+  // Where the slot would land if you let go now — an index BETWEEN slots, so
+  // it runs 0...slots.length.
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const totalSets = day.slots.reduce((n, s) => n + s.sets, 0);
   // Recompute the estimate from the CURRENT slots (sets + rest) via the shared
   // slotMinutes, so edits update live and it matches the app's estimate.
@@ -839,16 +829,40 @@ function DayCard({ day, recipeId, busy, onOpenEditor, onRemoveSlot, dragging, on
           className={`px-4 py-3 text-sm text-amber-600 ${dragging ? 'rounded ring-2 ring-inset ring-indigo-300' : ''}`}
         >{day.note}{dragging ? ' — drop here to add' : ''}</div>
       ) : (
-        <ul>
+        <ul
+          onDragOver={dragging ? (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } : undefined}
+          onDragLeave={dragging ? (e) => {
+            // Only when the pointer actually left the list — dragging between
+            // two rows fires dragleave on the row it left, which would blink
+            // the indicator off on every boundary crossing.
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHoverIndex(null);
+          } : undefined}
+          onDrop={dragging ? (e) => {
+            e.preventDefault();
+            const at = hoverIndex ?? day.slots.length;
+            setHoverIndex(null);
+            onDropAt(day.weekday, at);
+          } : undefined}
+        >
           {day.slots.map((s, i) => (
             <Fragment key={i}>
-              {dragging && <DropZone onDrop={() => onDropAt(day.weekday, i)} />}
               <li
                 draggable
                 onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'slot'); onSlotDragStart(day.weekday, i); }}
-                onDragEnd={onDragEnd}
-                className="flex cursor-move items-center gap-2 border-b border-slate-50 pr-3 text-sm hover:bg-indigo-50/40"
+                onDragEnd={() => { setHoverIndex(null); onDragEnd(); }}
+                onDragOver={dragging ? (e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setHoverIndex(e.clientY < r.top + r.height / 2 ? i : i + 1);
+                } : undefined}
+                className="relative flex cursor-move items-center gap-2 border-b border-slate-50 pr-3 text-sm hover:bg-indigo-50/40"
               >
+                {/* pointer-events-none, or the line under the cursor would
+                    swallow the dragover the row needs to keep tracking. */}
+                {dragging && hoverIndex === i && (
+                  <span className="pointer-events-none absolute inset-x-2 -top-px z-10 h-0.5 rounded-full bg-indigo-500" />
+                )}
                 <span className="pl-3 text-slate-300" title="Drag to move">⠿</span>
                 <button onClick={() => onOpenEditor(day.weekday, i)} className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left">
                   {s.group && HAS_MAP.has(s.group) ? (
@@ -874,7 +888,16 @@ function DayCard({ day, recipeId, busy, onOpenEditor, onRemoveSlot, dragging, on
               </li>
             </Fragment>
           ))}
-          {dragging && <DropZone onDrop={() => onDropAt(day.weekday, day.slots.length)} />}
+          {dragging && (
+            <li
+              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setHoverIndex(day.slots.length); }}
+              className={`m-2 flex h-10 items-center justify-center rounded-lg border-2 border-dashed text-xs font-semibold transition-colors ${
+                hoverIndex === day.slots.length
+                  ? 'border-indigo-400 bg-indigo-50 text-indigo-600'
+                  : 'border-slate-200 text-slate-400'
+              }`}
+            >Drop here to add at the end</li>
+          )}
         </ul>
       )}
     </div>
