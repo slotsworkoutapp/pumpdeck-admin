@@ -178,7 +178,7 @@ export default function SplitEditor() {
               </div>
             )}
 
-            {/* Muscles this day trains — same row as the program preview. */}
+            {/* Muscles this day trains — same pills as the program preview. */}
             <div className="mt-2">
               <MusclePicker
                 all={allMuscles}
