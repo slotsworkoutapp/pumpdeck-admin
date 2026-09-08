@@ -1,6 +1,5 @@
-import { Fragment, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { ContentMuscle } from '../lib/content';
-import { GroupMap } from './GroupMap';
 import { GROUP_COLORS } from '../lib/bodymap';
 
 /// Anatomical groups, in the order the app renders them.
@@ -69,26 +68,19 @@ export function MusclePicker({
 
   return (
     <div className={`flex flex-wrap items-center gap-1 ${disabled ? 'pointer-events-none opacity-50' : ''}`}>
-      {all.map((m, i) => {
+      {all.map((m) => {
         const on = sel.has(m.id);
         const color = GROUP_COLORS[m.group];
-        const newGroup = i === 0 || all[i - 1].group !== m.group;
         return (
-          <Fragment key={m.id}>
-            {/* Marks where each group's run begins. A hairline rule can't do
-                that once the row wraps — it lands mid-line as often as not —
-                but the group's own map reads wherever it falls, and carries
-                the group name in its tooltip. */}
-            {newGroup && <GroupMap group={m.group} className="ml-1.5 size-6 shrink-0 object-contain first:ml-0" />}
-            <button
-              onClick={() => onChange(on ? value.filter((x) => x !== m.id) : [...value, m.id])}
-              title={`${m.name} · ${m.group}`}
-              style={on ? { borderColor: color, backgroundColor: `${color}1A`, color } : undefined}
-              className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] leading-tight transition ${
-                on ? 'font-semibold' : 'border-slate-200 bg-white text-slate-400 hover:border-slate-300 hover:text-slate-600'
-              }`}
-            >{m.name}</button>
-          </Fragment>
+          <button
+            key={m.id}
+            onClick={() => onChange(on ? value.filter((x) => x !== m.id) : [...value, m.id])}
+            title={`${m.name} · ${m.group}`}
+            style={on ? { borderColor: color, backgroundColor: `${color}1A`, color } : undefined}
+            className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] leading-tight transition ${
+              on ? 'font-semibold' : 'border-slate-200 bg-white text-slate-400 hover:border-slate-300 hover:text-slate-600'
+            }`}
+          >{m.name}</button>
         );
       })}
     </div>
