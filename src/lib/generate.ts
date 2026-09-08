@@ -43,6 +43,9 @@ export interface GenSlot {
   slotId: string | null; // the source recipe slot id (for inline editing in the preview)
   sets: number;
   reps: number; // a single exact target (midpoint of the goal-adjusted range)
+  /// A per-set ramp, authored in the dashboard: [10, 8, 6]. Absent means every
+  /// set uses `reps`. Live generation never produces one — only a human does.
+  repsPerSet?: number[] | null;
   rest: number;
   priority: number;
 }

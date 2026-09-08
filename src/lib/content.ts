@@ -269,6 +269,9 @@ export interface LockedSlot {
   muscleId: string | null;
   sets: number;
   reps: number;
+  /// Per-set reps when the author wrote a ramp ([10, 8, 6]); null/absent means
+  /// every set uses `reps`. Always `sets` long when present.
+  repsPerSet?: number[] | null;
   rest: number;
   // Display extras (dashboard-only; the app-facing export strips these).
   muscle?: string;

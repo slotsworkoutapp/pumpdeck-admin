@@ -106,6 +106,9 @@ const lockedPrograms = (lk.data ?? []).filter((p) => p.reviewed).map((p) => ({
     slots: (d.slots ?? []).map((s) => ({
       familyKey: s.familyKey ?? null, muscleId: s.muscleId ?? null,
       sets: s.sets, reps: s.reps, rest: s.rest,
+      // Only when it's a real ramp — a uniform slot ships as sets + reps, the
+      // shape every build before this one already understands.
+      ...(Array.isArray(s.repsPerSet) && s.repsPerSet.length ? { repsPerSet: s.repsPerSet } : {}),
     })),
   })),
 }));

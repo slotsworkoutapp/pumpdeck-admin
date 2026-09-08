@@ -18,6 +18,19 @@ const INTERCHANGEABLE_GROUPS = new Set(['chest', 'biceps', 'triceps', 'core', 'f
 // The three session lengths the app actually offers — the whole scenario grid.
 const TIMES = [30, 45, 60];
 
+/// Force a ramp to be exactly `sets` long: trim the tail, or repeat its last
+/// value. Returns null for "no ramp" — an absent or uniform list, which ships
+/// as plain sets + reps.
+function fitRamp(ramp: number[] | null | undefined, sets: number): number[] | null {
+  if (!ramp?.length) return null;
+  const out = Array.from({ length: sets }, (_, i) => ramp[i] ?? ramp[ramp.length - 1]);
+  return out.every((r) => r === out[0]) ? null : out;
+}
+/// "10, 8, 6" for a ramp, or just "10" when every set matches.
+function repsLabel(reps: number, ramp: number[] | null | undefined): string {
+  return ramp?.length ? ramp.join(', ') : String(reps);
+}
+
 // A slot is either a specific variation (movement family) or a whole muscle.
 type SlotKind = 'variation' | 'muscle';
 // `key` is the family key (variation) or the muscle id (muscle).
@@ -41,6 +54,7 @@ function toLockShape(program: GenDay[]): LockedDay[] {
       muscleId: s.kind === 'muscle' ? s.muscle : null,
       sets: s.sets,
       reps: s.reps,
+      repsPerSet: s.repsPerSet ?? null,
       rest: s.rest,
       muscle: s.muscle,
       label: s.label,
@@ -235,8 +249,11 @@ export default function Preview() {
           const occ = used[idk] ?? 0; used[idk] = occ + 1;
           const prev = (prevByDay.get(d.weekday) ?? []).filter((ps) => `${ps.familyKey ?? ''}|${ps.muscleId ?? ''}` === idk)[occ];
           return prev
-            ? { ...s, reps: prev.reps, rest: prev.rest }   // keep the other goal's reps/rest
-            : { ...s, reps, rest };                        // new slot → goal defaults
+            // Keep the other goal's reps/rest, but a ramp is `sets` long by
+            // definition — pad it with its own last value or trim it, or the
+            // two would disagree about how many sets the slot has.
+            ? { ...s, reps: prev.reps, rest: prev.rest, repsPerSet: fitRamp(prev.repsPerSet, s.sets) }
+            : { ...s, reps, rest, repsPerSet: fitRamp(s.repsPerSet, s.sets) };
         }),
       };
     });
@@ -295,7 +312,7 @@ export default function Preview() {
   }
   // Edit a slot's sets / reps / rest in place. A sets change mirrors to the
   // other goal; reps and rest are the goal's own and stay put.
-  async function updateSlot(weekday: number, index: number, patch: { sets?: number; reps?: number; rest?: number }) {
+  async function updateSlot(weekday: number, index: number, patch: { sets?: number; reps?: number; repsPerSet?: number[] | null; rest?: number }) {
     const base = lockedBase();
     const day = base.find((d) => d.weekday === weekday);
     if (!day || !day.slots[index]) return;
@@ -459,7 +476,7 @@ export default function Preview() {
         if (!es || !s) return null;
         return (
           <SlotEditor
-            slot={{ label: s.label, sets: s.sets, reps: s.reps, rest: s.rest }}
+            slot={{ label: s.label, sets: s.sets, reps: s.reps, repsPerSet: s.repsPerSet ?? null, rest: s.rest }}
             saving={busy}
             onSave={(patch) => { updateSlot(es.weekday, es.index, patch); setEditingSlot(null); }}
             onClose={() => setEditingSlot(null)}
@@ -731,14 +748,32 @@ function CoverageStrip({ program, catalog, busy, pending, onStage, onPatchPendin
 
 // A spacious editor card for one exercise's sets / reps / rest.
 function SlotEditor({ slot, saving, onSave, onClose }: {
-  slot: { label: string; sets: number; reps: number; rest: number };
+  slot: { label: string; sets: number; reps: number; repsPerSet: number[] | null; rest: number };
   saving: boolean;
-  onSave: (patch: { sets: number; reps: number; rest: number }) => void;
+  onSave: (patch: { sets: number; reps: number; repsPerSet: number[] | null; rest: number }) => void;
   onClose: () => void;
 }) {
   const [sets, setSets] = useState(slot.sets);
-  const [reps, setReps] = useState(slot.reps);
   const [rest, setRest] = useState(slot.rest);
+  // ONE source of truth while editing: a per-set list, `sets` long. A uniform
+  // slot is just a list whose entries happen to match, so the two cases don't
+  // need separate state — and the ramp can't drift out of step with the set
+  // count, which is the bug this shape exists to prevent.
+  const [ramp, setRamp] = useState<number[]>(
+    () => Array.from({ length: slot.sets }, (_, i) => slot.repsPerSet?.[i] ?? slot.reps),
+  );
+  const uniform = ramp.every((r) => r === ramp[0]);
+
+  // Growing the set count repeats the last set's reps; shrinking drops the tail.
+  function changeSets(n: number) {
+    const next = Math.max(1, n);
+    setSets(next);
+    setRamp((r) => Array.from({ length: next }, (_, i) => r[i] ?? r[r.length - 1] ?? slot.reps));
+  }
+  function setRepAt(i: number, v: number) {
+    setRamp((r) => r.map((x, j) => (j === i ? Math.max(1, v) : x)));
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
       <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
@@ -747,13 +782,46 @@ function SlotEditor({ slot, saving, onSave, onClose }: {
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700">✕</button>
         </div>
         <div className="grid gap-3">
-          <Stepper label="Sets" value={sets} min={1} step={1} onChange={setSets} />
-          <Stepper label="Reps" value={reps} min={1} step={1} onChange={setReps} />
+          <Stepper label="Sets" value={sets} min={1} step={1} onChange={changeSets} />
+          {/* The stepper writes EVERY set, so it stays the fast path for the
+              common uniform case; the boxes below are how a ramp gets made. */}
+          <Stepper
+            label="Reps"
+            value={ramp[0]}
+            min={1}
+            step={1}
+            onChange={(v) => setRamp((r) => r.map(() => Math.max(1, v)))}
+          />
+          <div className="rounded-xl border border-slate-200 px-4 py-3">
+            <div className="mb-2 flex items-baseline justify-between">
+              <span className="text-sm font-semibold text-slate-600">Reps per set</span>
+              <span className="text-xs tabular-nums text-slate-400">
+                {uniform ? `every set ${ramp[0]}` : ramp.join(', ')}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {ramp.map((r, i) => (
+                <label key={i} className="flex flex-col items-center gap-1">
+                  <input
+                    type="number"
+                    value={r}
+                    min={1}
+                    onChange={(e) => setRepAt(i, parseInt(e.target.value || '0', 10))}
+                    className="w-14 rounded-lg border border-slate-200 py-1.5 text-center text-base font-bold tabular-nums text-slate-900 outline-none focus:border-indigo-400"
+                  />
+                  <span className="text-[10px] font-semibold uppercase text-slate-400">Set {i + 1}</span>
+                </label>
+              ))}
+            </div>
+          </div>
           <Stepper label="Rest" value={rest} min={0} step={15} suffix="s" onChange={setRest} />
         </div>
         <button
           disabled={saving}
-          onClick={() => onSave({ sets, reps, rest })}
+          // `reps` stays the scalar every older build reads; the ramp is saved
+          // only when it actually varies, so a uniform slot keeps the shape it
+          // has always had.
+          onClick={() => onSave({ sets, reps: ramp[0], repsPerSet: uniform ? null : ramp, rest })}
           className="mt-5 w-full rounded-xl bg-indigo-600 py-2.5 font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
         >Save</button>
       </div>
@@ -876,7 +944,7 @@ function DayCard({ day, recipeId, busy, onOpenEditor, onRemoveSlot, dragging, on
                     <span className="size-7 shrink-0" />
                   )}
                   <span className="flex-1 font-semibold text-slate-800">{s.label}</span>
-                  <span className="shrink-0 tabular-nums text-slate-500">{s.sets} × {s.reps}</span>
+                  <span className="shrink-0 tabular-nums text-slate-500">{s.sets} × {repsLabel(s.reps, s.repsPerSet)}</span>
                   <span className="w-11 shrink-0 text-right text-xs tabular-nums text-slate-400">{s.rest}s</span>
                 </button>
                 <button
