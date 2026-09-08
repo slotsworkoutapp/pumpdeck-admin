@@ -214,14 +214,17 @@ export default function Preview() {
     return (lockedMap[activeId] ?? toLockShape(liveProgram)).map((d) => ({ ...d, slots: [...d.slots] }));
   }
   // Re-shape the OTHER goal's program to match this structure (same variations,
-  // order, days), keeping its own per-slot loading where a slot matches, and
-  // goal-appropriate defaults for anything new. Keeps hypertrophy/strength in
-  // structural sync while letting sets/reps/rest differ per goal.
+  // order, days, SETS), keeping its own reps/rest where a slot matches and
+  // goal-appropriate defaults for anything new.
+  //
+  // Sets ride with the structure because no goal shifts them: both profiles
+  // carry set_shift 0, and only reps (-4 on strength) and rest (x1.25) differ.
+  // How much work a day contains is a property of the day, so editing it on one
+  // goal and not the other was just leaving the two out of step.
   function deriveForGoal(structure: LockedDay[], goalKey: string, otherBase: LockedDay[]): LockedDay[] {
     const g = (goals ?? []).find((x) => x.goal_key === goalKey);
     const reps = Math.max(3, 10 + (g?.rep_shift ?? 0));
     const rest = Math.min(180, Math.round((90 * (g?.rest_multiplier ?? 1)) / 15) * 15);
-    const setsBase = Math.max(2, 3 + (g?.set_shift ?? 0));
     const prevByDay = new Map(otherBase.map((d) => [d.weekday, [...d.slots]]));
     return structure.map((d) => {
       const used: Record<string, number> = {};
@@ -232,21 +235,22 @@ export default function Preview() {
           const occ = used[idk] ?? 0; used[idk] = occ + 1;
           const prev = (prevByDay.get(d.weekday) ?? []).filter((ps) => `${ps.familyKey ?? ''}|${ps.muscleId ?? ''}` === idk)[occ];
           return prev
-            ? { ...s, sets: prev.sets, reps: prev.reps, rest: prev.rest }   // keep the other goal's loading
-            : { ...s, sets: setsBase, reps, rest };                          // new slot → goal defaults
+            ? { ...s, reps: prev.reps, rest: prev.rest }   // keep the other goal's reps/rest
+            : { ...s, reps, rest };                        // new slot → goal defaults
         }),
       };
     });
   }
 
-  // Save the current goal. When `mirrorStructure` (a variation add/move/remove),
-  // also re-shape the other goal to the same structure. Loading edits don't mirror.
-  async function saveLockedDays(newDays: LockedDay[], mirrorStructure = false) {
+  // Save the current goal. When `mirror` (a slot added/moved/removed, or its
+  // sets changed), also re-shape the other goal to match. Reps and rest are the
+  // only things that stay per-goal, so those edits don't mirror.
+  async function saveLockedDays(newDays: LockedDay[], mirror = false) {
     if (!active) return;
     setBusy(true);
     let res = await saveProgram(active.splitKey, active.minutes, active.goalKey, newDays, isReviewed);
     const other = (goals ?? []).find((g) => g.goal_key !== active.goalKey);
-    if (!res.error && mirrorStructure && other) {
+    if (!res.error && mirror && other) {
       const otherId = lockId(active.splitKey, active.minutes, other.goal_key);
       const otherBase = lockedMap[otherId] ?? toLockShape(genFor(active.splitKey, active.minutes, other.goal_key));
       const otherDays = deriveForGoal(newDays, other.goal_key, otherBase);
@@ -289,13 +293,14 @@ export default function Preview() {
     tgt.slots.splice(idx, 0, moved);
     await saveLockedDays(base, true); // structure → mirror to the other goal
   }
-  // Edit a slot's sets / reps / rest in place — PER GOAL, does not mirror.
+  // Edit a slot's sets / reps / rest in place. A sets change mirrors to the
+  // other goal; reps and rest are the goal's own and stay put.
   async function updateSlot(weekday: number, index: number, patch: { sets?: number; reps?: number; rest?: number }) {
     const base = lockedBase();
     const day = base.find((d) => d.weekday === weekday);
     if (!day || !day.slots[index]) return;
     day.slots[index] = { ...day.slots[index], ...patch };
-    await saveLockedDays(base);
+    await saveLockedDays(base, patch.sets !== undefined);
   }
   // Remove a slot from a day.
   async function removeSlot(weekday: number, index: number) {
@@ -871,7 +876,6 @@ function DayCard({ day, recipeId, busy, onOpenEditor, onRemoveSlot, dragging, on
                     <span className="size-7 shrink-0" />
                   )}
                   <span className="flex-1 font-semibold text-slate-800">{s.label}</span>
-                  {s.kind === 'muscle' && <span className="shrink-0 text-[10px] font-bold uppercase text-indigo-500">musc</span>}
                   <span className="shrink-0 tabular-nums text-slate-500">{s.sets} × {s.reps}</span>
                   <span className="w-11 shrink-0 text-right text-xs tabular-nums text-slate-400">{s.rest}s</span>
                 </button>
