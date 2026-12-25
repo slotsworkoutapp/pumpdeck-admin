@@ -1,15 +1,11 @@
-// Shared muscle-group coverage math, used by the Coverage table AND the
-// per-scenario strip on the Program preview so they always agree.
+// Weekly sets per muscle group, and how balanced they are (Program preview).
 import type { GenDay } from './generate';
-
-export const SESSION_TIMES = [30, 45, 60];
 
 // Groups in display order. Balance is judged by each group's FAIR SHARE of the
 // split's total volume (weighted — legs/back big, arms small), not an absolute
 // weekly minimum, so a small balanced split still reads green.
 export const COVERAGE_GROUPS = ['chest', 'back', 'shoulders', 'legs', 'biceps', 'triceps', 'forearms', 'core'] as const;
 export const GROUP_WEIGHT: Record<string, number> = { chest: 2.5, back: 3, shoulders: 2.5, legs: 4, biceps: 1.5, triceps: 1.5, forearms: 1, core: 1.5 };
-export const GROUP_SHORT: Record<string, string> = { chest: 'Chest', back: 'Back', shoulders: 'Delts', legs: 'Legs', biceps: 'Bis', triceps: 'Tris', forearms: 'Fore', core: 'Core' };
 export const GROUP_LABEL: Record<string, string> = { chest: 'Chest', back: 'Back', shoulders: 'Shoulders', legs: 'Legs', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', core: 'Core' };
 export const BALANCE_FACTOR = 0.6; // flag a group under 60% of its fair share
 
@@ -50,11 +46,4 @@ export function coverageStatus(actual: number, target: number): CoverageStatus {
   if (actual < target - tol) return 'under';
   if (actual > target + tol) return 'over';
   return 'on';
-}
-
-// Tailwind classes for a coverage chip by status: red under, amber over, plain on.
-export function statusChip(s: CoverageStatus): string {
-  if (s === 'under') return 'bg-red-100 text-red-700';
-  if (s === 'over') return 'bg-amber-100 text-amber-700';
-  return 'text-slate-700';
 }

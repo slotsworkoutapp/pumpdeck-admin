@@ -4,8 +4,6 @@ import { musclesModule } from './muscles/module';
 import { variationsModule } from './variations/module';
 import { recipesModule } from './recipes/module';
 import { splitsModule } from './splits/module';
-import { goalsModule } from './goals/module';
-import { coverageModule } from './coverage/module';
 import { previewModule } from './preview/module';
 import { creatorsModule } from './creators/module';
 import { moderationModule } from './moderation/module';
@@ -20,8 +18,6 @@ export const modules: AdminModule[] = [
   variationsModule,
   recipesModule,
   splitsModule,
-  goalsModule,
-  coverageModule,
   creatorsModule,
   moderationModule,
   feedbackModule,

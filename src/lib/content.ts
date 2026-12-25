@@ -99,6 +99,8 @@ export interface Catalog {
 }
 
 // --- Goal profiles (program generation v2) ---
+// No page edits these: the app has its two goals built in, and only programs
+// made from the old recipes use the numbers.
 export interface ContentGoal {
   id: string;
   goal_key: string;
