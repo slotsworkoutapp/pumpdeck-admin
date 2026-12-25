@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { supabase } from '../../lib/supabase';
 import { useCatalog } from '../../lib/content';
 import { validateCatalog } from './validate';
 import ExerciseTree from './ExerciseTree';
+import { usePosters } from './usePosters';
 import { GROUP_ORDER, GROUP_COLORS } from '../../lib/bodymap';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -31,24 +31,7 @@ export default function ExercisesList() {
   /// Opens on Workout: it's the overwhelming majority of the catalog and what
   /// you're looking at unless you came here specifically for the others.
   const [kindFilter, setKindFilter] = useState<string>('normal');
-  const [posters, setPosters] = useState<Map<string, string>>(new Map());
-
-  // Signed thumbnail URLs keyed by exercise id, shown as a square in the list.
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from('default_exercise_media').select('exercise_id, poster_path');
-      const withPoster = (data ?? []).filter((d) => d.poster_path) as { exercise_id: string; poster_path: string }[];
-      if (!withPoster.length) return setPosters(new Map());
-      const { data: signed } = await supabase.storage
-        .from('exercise-media')
-        .createSignedUrls(withPoster.map((d) => d.poster_path), 3600);
-      const m = new Map<string, string>();
-      (signed ?? []).forEach((s, i) => {
-        if (s.signedUrl) m.set(withPoster[i].exercise_id, s.signedUrl);
-      });
-      setPosters(m);
-    })();
-  }, []);
+  const posters = usePosters();
 
   const issues = useMemo(() => (catalog ? validateCatalog(catalog) : []), [catalog]);
   /// Filter chips: the eight muscle groups, then every collection the catalog
@@ -71,7 +54,7 @@ export default function ExercisesList() {
       Cardio: '🏃', Power: '💥',
     };
     const groups = GROUP_ORDER.map((g) => ({
-      value: g, label: cap(g), color: GROUP_COLORS[g] ?? '#8B5CF6', map: g, emoji: '',
+      value: g, label: cap(g), color: GROUP_COLORS[g] ?? '#606873', map: g, emoji: '',
     }));
     const focuses = (catalog?.muscles ?? [])
       .filter((m) => m.group_raw === 'focus' && m.enabled !== false)
@@ -79,7 +62,7 @@ export default function ExercisesList() {
       .map((m) => ({
         value: `focus:${m.id}`,
         label: m.name,
-        color: m.color_hex ?? '#8B5CF6',
+        color: m.color_hex ?? '#606873',
         map: null as string | null,
         emoji: FOCUS_EMOJI[m.name] ?? '✨',
       }));
@@ -167,7 +150,7 @@ export default function ExercisesList() {
               // No toggling off — that would be "all" by another route.
               onClick={() => setKindFilter(k.value)}
               className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                active ? 'bg-accent-tint text-accent-text' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
               {k.label}
@@ -194,7 +177,7 @@ export default function ExercisesList() {
                   ) : (
                     <div className="flex h-14 w-full items-center justify-center text-3xl">{c.emoji}</div>
                   )}
-                  <span className="mt-1 text-center text-xs font-semibold leading-tight" style={active ? { color } : { color: '#475569' }}>{c.label}</span>
+                  <span className="mt-1 text-center text-xs font-semibold leading-tight" style={active ? { color } : { color: '#606873' }}>{c.label}</span>
                 </button>
               );
             })}

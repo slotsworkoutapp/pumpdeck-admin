@@ -9,7 +9,7 @@ export default function Shell() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pd_nav_collapsed') === '1');
   useEffect(() => { localStorage.setItem('pd_nav_collapsed', collapsed ? '1' : '0'); }, [collapsed]);
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-100 text-slate-900">
+    <div className="flex h-screen overflow-hidden bg-white text-slate-900">
       <aside className={`flex ${collapsed ? 'w-14' : 'w-56'} flex-col border-r border-slate-200 bg-white transition-all`}>
         <div className={`flex items-center py-4 ${collapsed ? 'justify-center px-0' : 'gap-2 px-4'}`}>
           <img src="/logo.svg" alt="Slots" className="size-8 shrink-0 rounded-lg" />
@@ -31,7 +31,7 @@ export default function Shell() {
               title={m.label}
               className={({ isActive }) =>
                 `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold ${collapsed ? 'justify-center' : ''} ${
-                  isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                  isActive ? 'bg-accent-tint text-accent-text' : 'text-slate-600 hover:bg-slate-100'
                 }`
               }
             >

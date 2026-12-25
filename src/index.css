@@ -1,1 +1,71 @@
 @import 'tailwindcss';
+
+/* The Slots app's colours (slots-app/src/theme.ts `palette`, explained in
+   slots-app/docs/DESIGN.md). Change them there first, then copy them here.
+
+   - Main buttons are ink (bg-slate-900) with white words.
+   - The accent is for highlights only, and never carries white words: use
+     text-ink on bg-accent, or text-accent-text on bg-accent-tint.
+   - Muscle-group colours are data: src/lib/bodymap.ts. */
+@theme {
+  --color-ink: #12202f;
+  --color-accent: #6eaff6;
+  --color-accent-pressed: #5b98db;
+  --color-accent-tint: #e3f0ff;
+  --color-accent-text: #225283;
+  --color-selected: #ecf4fd;
+
+  /* Tailwind's own names, re-pointed at the app's palette. Steps marked
+     "between" aren't in the palette; they fill a gap in the scale. */
+  --color-slate-50: #f7f9fb; /* between: white and fill */
+  --color-slate-100: #eff3f7; /* fill */
+  --color-slate-200: #dfe7f0; /* border */
+  --color-slate-300: #c9d2de; /* separator */
+  --color-slate-400: #8a929b; /* placeholder */
+  --color-slate-500: #606873; /* textSecondary */
+  --color-slate-600: #606873; /* textSecondary */
+  --color-slate-700: #253a51; /* inkPressed */
+  --color-slate-800: #1a2d43; /* inkRaised */
+  --color-slate-900: #12202f; /* ink */
+
+  --color-emerald-50: #e8f3e9; /* successTint */
+  --color-emerald-100: #d6e9d8; /* between */
+  --color-emerald-500: #2e7d32; /* success */
+  --color-emerald-600: #2e7d32; /* success */
+  --color-emerald-700: #256628; /* between: pressed */
+
+  --color-red-50: #fdecec; /* dangerTint */
+  --color-red-100: #fbdada; /* between */
+  --color-red-500: #d70015; /* danger */
+  --color-red-600: #d70015; /* danger */
+  --color-red-700: #b00012; /* between: pressed */
+
+  --color-amber-50: #fbf1dc; /* warningTint */
+  --color-amber-100: #f7e6be; /* between */
+  --color-amber-200: #efd594; /* between */
+  --color-amber-400: #ca8a04; /* warning */
+  --color-amber-500: #ca8a04; /* warning */
+  --color-amber-600: #a87203; /* between: pressed */
+  --color-amber-700: #8a5e03; /* between: words on the tint */
+  --color-amber-800: #6b4902; /* between */
+  --color-amber-900: #523801; /* between */
+}
+
+/* Words default to ink; checkboxes and radios use the accent. */
+:root {
+  color: var(--color-ink);
+  accent-color: var(--color-accent);
+}
+
+/* A pick page sliding in over the exercise editor, and back out. */
+@keyframes slide-in {
+  from { transform: translateX(100%); }
+}
+@keyframes slide-out {
+  to { transform: translateX(100%); }
+}
+.slide-in { animation: slide-in 250ms ease-out; }
+.slide-out { animation: slide-out 200ms ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .slide-in, .slide-out { animation: none; }
+}

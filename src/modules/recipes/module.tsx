@@ -1,15 +1,17 @@
 import type { AdminModule } from '../types';
-import RecipesList from './RecipesList';
+import DayPage from './DayPage';
+import DaysList from './DaysList';
 import RecipeEditor from './RecipeEditor';
 
 export const recipesModule: AdminModule = {
   id: 'recipes',
-  label: 'Day recipes',
+  label: 'Days',
   icon: <ClipboardIcon />,
   routes: [
-    { element: <RecipesList /> },
+    { element: <DaysList /> },
     { path: 'new', element: <RecipeEditor /> },
-    { path: ':id', element: <RecipeEditor /> },
+    { path: ':id', element: <DayPage /> },
+    { path: ':id/recipe', element: <RecipeEditor /> },
   ],
 };
 

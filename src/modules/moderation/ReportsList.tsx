@@ -59,7 +59,7 @@ export default function ReportsList() {
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${r.kind === 'user' ? 'bg-purple-100 text-purple-700' : 'bg-sky-100 text-sky-700'}`}>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${r.kind === 'user' ? 'bg-slate-200 text-slate-700' : 'bg-accent-tint text-accent-text'}`}>
                       {r.kind === 'user' ? 'Lifter' : 'Exercise'}
                     </span>
                     <span className="font-semibold text-slate-900">{r.reason}</span>

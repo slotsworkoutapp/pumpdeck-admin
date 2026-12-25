@@ -95,7 +95,7 @@ export default function FeedbackList() {
             onClick={() => setTab(value)}
             className={
               'rounded-lg px-3 py-1.5 text-sm font-semibold ' +
-              (tab === value ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')
+              (tab === value ? 'bg-accent-tint text-accent-text' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')
             }
           >
             {label} ({counts[value]})
@@ -119,8 +119,8 @@ export default function FeedbackList() {
 }
 
 const STATUS_STYLE: Record<FeedbackStatus, string> = {
-  new: 'bg-blue-100 text-blue-700',
-  open: 'bg-purple-100 text-purple-700',
+  new: 'bg-accent-tint text-accent-text',
+  open: 'bg-slate-200 text-slate-700',
   done: 'bg-emerald-100 text-emerald-700',
   dismissed: 'bg-slate-100 text-slate-500',
 };
@@ -166,7 +166,7 @@ function FeedbackCard({
             {STATUS_LABEL[row.status]}
           </span>
           {row.priority === 'high' && !closed && (
-            <span className="rounded-md bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-700">High</span>
+            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">High</span>
           )}
           <span className="text-sm font-semibold text-slate-900">
             {row.username ? `@${row.username}` : (row.display_name ?? 'Someone')}
@@ -234,7 +234,7 @@ function FeedbackCard({
               onClick={() => onPatch({ priority: value })}
               className={
                 'px-2.5 py-1 text-xs font-semibold ' +
-                (row.priority === value ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50')
+                (row.priority === value ? 'bg-accent-tint text-accent-text' : 'bg-white text-slate-600 hover:bg-slate-50')
               }
             >
               {label}

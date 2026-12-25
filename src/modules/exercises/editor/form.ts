@@ -1,0 +1,145 @@
+import type { Catalog, ContentExercise, ContentMuscle } from '../../../lib/content';
+
+// The exercise editor's working copy and its rules, apart from how it looks.
+
+export type Form = Omit<ContentExercise, 'id'>;
+export type SetForm = (change: (f: Form) => Form) => void;
+
+export const blank: Form = {
+  name: '',
+  type_raw: 'reps',
+  kind_raw: 'normal',
+  also_kind_raw: null,
+  primary_muscle_id: null,
+  primary_group_raw: null,
+  primary_groups_raw: [],
+  collection_id: null,
+  trains_tagged_muscle: true,
+  secondary_muscle_ids: [],
+  additional_primary_muscle_ids: [],
+  default_rest_seconds: 90,
+  movement_family_key: null,
+  equipment: null,
+  description: null,
+  notes: null,
+  // Not on the page: lists are alphabetical. It only decides which exercise a
+  // program takes a variation's muscle from (lowest wins), so new ones go last.
+  sort_order: 999,
+  enabled: true,
+};
+
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const toggled = (list: string[], x: string) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+
+/// The app's words for the stored values.
+export const TYPES = [
+  { value: 'reps', label: 'Reps & weight', detail: 'Sets of reps, with or without weight', icon: 'dumbbell' },
+  { value: 'timed', label: 'Time', detail: 'A hold or a timed set', icon: 'timer' },
+  { value: 'cardio', label: 'Distance & time', detail: 'Intervals: how far and how long', icon: 'route' },
+] as const;
+
+/// The fourth is a PAIR — kind warmup, also cooldown — because an exercise can
+/// be offered as two kinds and this is the only combination anyone performs: a
+/// hip-flexor stretch belongs before squats and after them.
+export const KINDS = [
+  { value: 'normal', label: 'Workout', detail: 'With your working sets', icon: 'dumbbell' },
+  { value: 'warmup', label: 'Warm-up', detail: 'Before your working sets', icon: 'flame' },
+  { value: 'cooldown', label: 'Stretch', detail: 'After your working sets', icon: 'stretch' },
+  { value: 'both', label: 'Warm-up & stretch', detail: 'Before and after', icon: 'repeat' },
+] as const;
+
+export const kindOf = (f: Form) => (f.kind_raw === 'warmup' && f.also_kind_raw === 'cooldown' ? 'both' : f.kind_raw);
+
+/// Any single kind clears the second one, or switching away from the pair
+/// would leave a stray "also" behind.
+export const withKind = (f: Form, kind: string): Form =>
+  kind === 'both' ? { ...f, kind_raw: 'warmup', also_kind_raw: 'cooldown' } : { ...f, kind_raw: kind, also_kind_raw: null };
+
+/// Warm-ups and stretches file by GROUP and list the muscles they reach — the
+/// app collapsed its two muscle rows into one for exactly these.
+export const isStretchy = (f: Form) => f.kind_raw === 'warmup' || f.kind_raw === 'cooldown';
+
+export const primariesOf = (f: Form) =>
+  [f.primary_muscle_id, ...f.additional_primary_muscle_ids.filter((id) => id !== f.primary_muscle_id)].filter((id): id is string => !!id);
+
+export const membersOf = (c: Catalog, key: string, exerciseId: string | null) =>
+  c.exercises
+    .filter((e) => e.movement_family_key === key && e.id !== exerciseId && e.enabled !== false)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+/// The app's rules: the first muscle picked is the main one, the rest are
+/// extra "home" muscles for dual-movers; a muscle can't be both primary and
+/// secondary; a main muscle replaces whole groups; and a variation the new
+/// main muscle doesn't train comes off (kept, it would file the exercise under
+/// a variation of a muscle it no longer trains).
+export function togglePrimary(f: Form, id: string, c: Catalog, exerciseId: string | null): Form {
+  const next = toggled(primariesOf(f), id);
+  const main = next[0] ?? null;
+  const members = f.movement_family_key ? membersOf(c, f.movement_family_key, exerciseId) : [];
+  const drop = !!main && main !== f.primary_muscle_id && members.length > 0 && !members.some((e) => e.primary_muscle_id === main);
+  return {
+    ...f,
+    primary_muscle_id: main,
+    additional_primary_muscle_ids: next.slice(1),
+    secondary_muscle_ids: f.secondary_muscle_ids.filter((x) => x !== id),
+    primary_groups_raw: next.length ? [] : f.primary_groups_raw,
+    movement_family_key: drop ? null : f.movement_family_key,
+  };
+}
+
+/// Variations for the muscle you picked — Upper Chest offers Incline Press and
+/// Incline Fly, not all eight chest families and certainly not all 55. A family
+/// is offered when some exercise with THIS main muscle is already in it, which
+/// is what the app's picker computes.
+///
+/// Three deliberate escapes:
+///   - no primary muscle: nothing to narrow BY, so show everything
+///   - a muscle with no families yet: fall back to its group, or the first
+///     variation for a muscle would be unassignable
+///   - the family already stored always stays listed, even out of scope, so the
+///     page never hides the current answer
+export function familiesFor(c: Catalog, f: Form) {
+  const muscle = f.primary_muscle_id;
+  if (!muscle) return c.families;
+  const reachable = new Set(c.exercises.filter((e) => e.primary_muscle_id === muscle).map((e) => e.movement_family_key));
+  const scoped = c.families.filter((x) => reachable.has(x.key));
+  const group = c.musclesById.get(muscle)?.group_raw;
+  const offered = scoped.length ? scoped : c.families.filter((x) => x.muscle_group_raw === group);
+  return c.families.filter((x) => offered.includes(x) || x.key === f.movement_family_key);
+}
+
+/// Collections (Mobility, Plyometrics…) live in `content_muscles` with
+/// group_raw='focus' because they share the tagging machinery, but they are
+/// NOT muscles: offering them as one is what produced "primary muscle:
+/// Plyometrics" rows in the first place.
+export const collectionsOf = (c: Catalog): ContentMuscle[] =>
+  c.muscles.filter((m) => m.group_raw === 'focus').sort((a, b) => a.sort_order - b.sort_order);
+
+export const isFiled = (f: Form) =>
+  f.type_raw === 'cardio' ||
+  !!f.collection_id ||
+  (isStretchy(f) ? f.primary_groups_raw.length > 0 || f.secondary_muscle_ids.length > 0 : !!f.primary_muscle_id);
+
+/// The columns to save.
+export function toRow(f: Form) {
+  const stretchy = isStretchy(f);
+  return {
+    ...f,
+    name: f.name.trim(),
+    also_kind_raw: f.also_kind_raw || null,
+    // A stretch has no primary and no additional primaries, whatever a row
+    // saved before this rule may still be carrying.
+    primary_muscle_id: stretchy ? null : f.primary_muscle_id || null,
+    movement_family_key: stretchy ? null : f.movement_family_key || null,
+    additional_primary_muscle_ids: stretchy ? [] : f.additional_primary_muscle_ids,
+    // The array is what the app reads. The old single column is kept in sync
+    // with its first element so a client built before the array still files the
+    // exercise somewhere sensible rather than nowhere.
+    primary_groups_raw: stretchy ? f.primary_groups_raw : [],
+    primary_group_raw: stretchy ? (f.primary_groups_raw[0] ?? null) : null,
+    collection_id: f.collection_id || null,
+    equipment: f.equipment || null,
+    description: f.description || null,
+    notes: f.notes || null,
+  };
+}

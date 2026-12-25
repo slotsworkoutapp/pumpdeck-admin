@@ -1,7 +1,7 @@
 // The v2 program generator, in the dashboard, so you can preview any scenario.
 // This mirrors what the app's generator will do: for each day in the split, take
 // its recipe, apply the goal profile (rep/rest/volume style), and trim to the
-// time budget (drop lowest-priority slots first).
+// time budget (drop the least important slots first; priority 1 is the most important).
 import type { Catalog, ContentGoal, ContentRecipe, ContentSlot, ContentSplit, SplitDay } from './content';
 
 export const TIME_BRACKETS = [
@@ -57,6 +57,7 @@ export interface GenDay {
   dropped: number; // how many recipe slots were trimmed for time
   estMinutes: number; // estimated session length of the kept slots
   note?: string; // e.g. no recipe
+  fromDay?: boolean; // a finished day (dayPlans.ts), not generated
 }
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -166,9 +167,9 @@ function buildDay(day: SplitDay, recipe: ContentRecipe | undefined, goal: Conten
     byKey.get(k)!.push(a);
   }
   // Within each key: the PRIMARY lift (lowest recipe sort — the compound) always
-  // leads and repeats every session. After that, HIGHER-priority slots come first
-  // so lower-priority ones land in later rounds and are the first to trim when the
-  // session is short on time (e.g. the medial triceps head, marked Low, drops
+  // leads and repeats every session. After that, the most important come first (1, then 2…)
+  // so the least important land in later rounds and are the first to trim when the
+  // session is short on time (e.g. the medial triceps head, marked Lowest, drops
   // before the long/lateral heads). Ties fall back to fresh-variation coverage
   // (prefer a variation not yet used this week), then recipe order.
   for (const list of byKey.values()) {
@@ -177,7 +178,7 @@ function buildDay(day: SplitDay, recipe: ContentRecipe | undefined, goal: Conten
       const pa = a.src.sort_order === minSort ? 0 : 1;
       const pb = b.src.sort_order === minSort ? 0 : 1;
       if (pa !== pb) return pa - pb;
-      if (a.src.priority !== b.src.priority) return b.src.priority - a.src.priority;
+      if (a.src.priority !== b.src.priority) return a.src.priority - b.src.priority;
       const ua = usedVariations.has(a.src.family_key ?? '') ? 1 : 0;
       const ub = usedVariations.has(b.src.family_key ?? '') ? 1 : 0;
       return ua !== ub ? ua - ub : a.src.sort_order - b.src.sort_order;

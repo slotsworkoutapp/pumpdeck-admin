@@ -17,3 +17,11 @@ Melih Colpan, used under the MIT License.
 > notice being included.
 
 Source: https://github.com/melihcolpan/MuscleMap
+
+## react-native-body-highlighter
+
+The body outlines in `src/lib/bodyShapes.json` (drawn by
+`src/components/BodyCrop.tsx`, the same figure the Slots app draws) come from
+**react-native-body-highlighter** by HichamELBSI, used under the MIT License.
+
+Source: https://github.com/HichamELBSI/react-native-body-highlighter

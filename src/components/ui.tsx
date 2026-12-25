@@ -14,7 +14,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 const inputCls =
-  'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500';
+  'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-accent';
 
 export function TextField(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={inputCls} />;
@@ -94,7 +94,7 @@ export function MultiSelect({
             onClick={() => toggle(o.value)}
             className={`flex items-center gap-1.5 rounded-full py-1 pr-2.5 text-xs font-semibold ${
               mapGroup ? 'pl-1' : 'pl-2.5'
-            } ${set.has(o.value) ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+            } ${set.has(o.value) ? 'bg-accent-tint text-accent-text' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
           >
             {mapGroup && <GroupMap group={mapGroup(o.value)} className="size-5 shrink-0 object-contain" />}
             {o.label}

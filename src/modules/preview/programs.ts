@@ -1,0 +1,129 @@
+import {
+  lockId, saveProgram, useCatalog, useGoals, useLockedPrograms, useRecipes, useSplits,
+  type Catalog, type ContentGoal, type ContentRecipe, type ContentSplit, type LockedDay,
+} from '../../lib/content';
+import { fromLockedSlots, isStrength, LENGTHS, slotInfo, strengthRule, toLockedSlots, useDayPlans, type DaySlot, type Length } from '../../lib/dayPlans';
+import { generateProgram, type GenDay } from '../../lib/generate';
+
+// A program is one split at one length for one goal. Until it's saved it's put
+// together here: finished days as written, the old recipes for the rest.
+
+export interface Scenario { id: string; split: ContentSplit; minutes: Length; goal: ContentGoal }
+export type Status = 'reviewed' | 'edited' | 'ready' | 'none';
+
+const toLocked = (program: GenDay[]): LockedDay[] =>
+  program.map((d) => ({
+    weekday: d.weekday,
+    dayName: d.dayName,
+    dayType: d.dayType,
+    dropped: d.dropped,
+    estMinutes: d.estMinutes,
+    fromDay: d.fromDay,
+    slots: d.slots.map((s) => ({
+      familyKey: s.familyKey,
+      muscleId: s.kind === 'muscle' ? s.muscle : null,
+      sets: s.sets,
+      reps: s.reps,
+      repsPerSet: s.repsPerSet ?? null,
+      rest: s.rest,
+      muscle: s.muscle,
+      label: s.label,
+      group: s.group,
+      kind: s.kind,
+      slotId: s.slotId,
+    })),
+  }));
+
+/** Older rows saved a whole-group slot ("group.shoulders") without its name or group. */
+const repaired = (days: LockedDay[], catalog: Catalog): LockedDay[] =>
+  days.map((d) => ({
+    ...d,
+    slots: d.slots.map((s) => {
+      if (!s.familyKey?.startsWith('group.')) return s;
+      const { name, group } = slotInfo(s, catalog);
+      return { ...s, muscle: group!, label: name, group, kind: 'variation' };
+    }),
+  }));
+
+/** Everything the review pages need, once it's all loaded. */
+export function usePrograms() {
+  const { splits, error: e1 } = useSplits();
+  const { recipes, error: e2 } = useRecipes();
+  const { goals: allGoals, error: e3 } = useGoals();
+  const { catalog, error: e4 } = useCatalog();
+  const { locks, reviewed, error: e5, reload } = useLockedPrograms();
+  const { plans, error: e6 } = useDayPlans();
+  const error = e1 ?? e2 ?? e3 ?? e4 ?? e5 ?? e6;
+  if (error || !splits || !recipes || !allGoals || !catalog || !locks || !plans) return { error, data: null };
+
+  const goals = allGoals.filter((g) => g.enabled);
+  const finished = (dayType: string | null, minutes: number) => plans.find((p) => p.done && p.day_type === dayType && p.minutes === minutes);
+
+  const scenarios = (split: ContentSplit): Scenario[] =>
+    goals.flatMap((goal) => LENGTHS.map((minutes) => ({ id: lockId(split.key, minutes, goal.goal_key), split, minutes, goal })));
+
+  /** The program as people would get it once reviewed. */
+  const programOf = ({ id, split, minutes, goal }: Scenario): LockedDay[] => {
+    if (locks[id]) return repaired(locks[id], catalog);
+    const made = generateProgram(split, recipes as ContentRecipe[], goal, minutes, catalog).map((d) => {
+      const plan = finished(d.dayType, minutes);
+      if (!plan) return d;
+      const slots = toLockedSlots(plan.slots, goal.goal_key, catalog) as unknown as GenDay['slots'];
+      return { ...d, slots, dropped: 0, note: undefined, fromDay: true };
+    });
+    return toLocked(made);
+  };
+
+  const statusOf = ({ id, split, minutes }: Scenario): Status => {
+    if (reviewed[id]) return 'reviewed';
+    if (locks[id]) return 'edited';
+    return split.day_assignments.length && split.day_assignments.every((d) => finished(d.day_type, minutes)) ? 'ready' : 'none';
+  };
+
+  return { error: null, data: { splits, recipes, goals, catalog, scenarios, programOf, statusOf, hasSaved: (id: string) => !!locks[id], reviewed, reload } };
+}
+export type Programs = NonNullable<ReturnType<typeof usePrograms>['data']>;
+
+/** Save several programs. Returns what went wrong, if anything did. */
+export async function savePrograms(list: { scenario: Scenario; days: LockedDay[]; reviewed: boolean }[]): Promise<string | null> {
+  const results = await Promise.all(list.map(({ scenario: s, days, reviewed }) => saveProgram(s.split.key, s.minutes, s.goal.goal_key, days, reviewed)));
+  const failed = results.filter((r) => r.error);
+  if (!failed.length) return null;
+  return `${failed.length === list.length ? "Couldn't save" : `Couldn't save ${failed.length} of ${list.length} programs`}: ${failed[0].error!.message}`;
+}
+
+/** What a program says, without the display extras or key order. */
+export const signature = (days: LockedDay[]) =>
+  JSON.stringify(days.map((d) => [d.weekday, !!d.fromDay, d.slots.map((s) => [s.familyKey, s.muscleId, s.sets, s.reps, s.repsPerSet ?? null, s.rest])]));
+
+export type Week = Record<number, DaySlot[]>;
+
+/** The program with some days' slots replaced. A day that really changed is
+    this split's own from then on, so it stops following the finished day. */
+export function withWeek(days: LockedDay[], week: Week, catalog: Catalog): LockedDay[] {
+  return days.map((d) => {
+    if (!week[d.weekday]) return d;
+    const slots = toLockedSlots(week[d.weekday], '', catalog);
+    const same = signature([{ ...d, slots }]) === signature([d]);
+    return same ? d : { ...d, slots, fromDay: false };
+  });
+}
+export const weekOf = (days: LockedDay[], weekdays: number[]): Week =>
+  Object.fromEntries(days.filter((d) => weekdays.includes(d.weekday)).map((d) => [d.weekday, fromLockedSlots(d.slots)]));
+
+/** One goal's days laid out slot for slot like another's, sets included, each
+    slot keeping its own reps and rest where the goal already has it. */
+export function alignWeek(like: Week, own: Week, goalKey: string): Week {
+  const id = (s: DaySlot) => `${s.familyKey ?? ''}|${s.muscleId ?? ''}`;
+  return Object.fromEntries(
+    Object.entries(like).map(([weekday, slots]) => {
+      const pool = [...(own[Number(weekday)] ?? [])];
+      return [weekday, slots.map((s): DaySlot => {
+        const at = pool.findIndex((x) => id(x) === id(s));
+        const mine = at >= 0 ? pool.splice(at, 1)[0] : null;
+        const t = mine ?? (isStrength(goalKey) ? strengthRule(s) : { reps: [10], rest: 90 });
+        return { ...s, reps: s.reps.map((_, i) => t.reps[i] ?? t.reps[t.reps.length - 1]), rest: t.rest };
+      })];
+    }),
+  );
+}

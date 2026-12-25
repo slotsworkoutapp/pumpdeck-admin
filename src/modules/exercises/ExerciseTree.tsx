@@ -179,7 +179,7 @@ export default function ExerciseTree({
                 ) : (
                   <button
                     onClick={() => onOpenMuscle(m.id)}
-                    className="group mb-1 flex items-center gap-1.5 rounded px-1 text-sm font-bold text-slate-900 hover:text-indigo-600"
+                    className="group mb-1 flex items-center gap-1.5 rounded px-1 text-sm font-bold text-slate-900 hover:text-accent-text"
                   >
                     {m.name}
                     <EditHint />
@@ -190,10 +190,10 @@ export default function ExerciseTree({
                     <div key={f.key}>
                       <button
                         onClick={() => onOpenVariation(f.key)}
-                        className="group mb-0.5 flex items-center gap-1.5 rounded px-1 hover:bg-indigo-50"
+                        className="group mb-0.5 flex items-center gap-1.5 rounded px-1 hover:bg-selected"
                       >
                         <VariationIcon />
-                        <span className="text-xs font-bold uppercase tracking-wide text-indigo-600">{f.name}</span>
+                        <span className="text-xs font-bold uppercase tracking-wide text-accent-text">{f.name}</span>
                         <span className="text-[10px] font-semibold text-slate-400">variation · {f.exercises.length}</span>
                         <EditHint />
                       </button>
@@ -259,7 +259,7 @@ function ExRow({ e, secondary, collection, poster, onOpen }: { e: ContentExercis
       {!e.enabled && <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-500">off</span>}
       {secondary && <span className="truncate text-xs text-slate-400">· {secondary}</span>}
       {collection && (
-        <span className="shrink-0 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-600">{collection}</span>
+        <span className="shrink-0 rounded bg-accent-tint px-1.5 py-0.5 text-[10px] font-semibold text-accent-text">{collection}</span>
       )}
       {!e.trains_tagged_muscle && (e.primary_muscle_id || e.secondary_muscle_ids.length > 0) && (
         <span className="shrink-0 text-[10px] font-semibold uppercase text-slate-300" title="Tagged muscles don't earn volume credit">no credit</span>
@@ -291,7 +291,7 @@ function EditHint() {
 
 function VariationIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="size-3.5 text-indigo-600" fill="currentColor">
+    <svg viewBox="0 0 24 24" className="size-3.5 text-accent-text" fill="currentColor">
       <path d="M12 3 3 8l9 5 9-5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" />
     </svg>
   );

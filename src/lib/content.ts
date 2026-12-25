@@ -285,6 +285,9 @@ export interface LockedDay {
   dayName: string;
   dayType: string | null;
   slots: LockedSlot[];
+  /// Taken as is from the finished day (dayPlans.ts), so saving that day
+  /// updates it here. Gone once the day is changed for this program alone.
+  fromDay?: boolean;
 }
 export interface LockedProgram {
   split_key: string;
@@ -300,10 +303,14 @@ export const lockId = (splitKey: string, minutes: number, goalKey: string) => `$
 export function useLockedPrograms() {
   const [locks, setLocks] = useState<Record<string, LockedDay[]> | null>(null);
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.from('content_locked_programs').select('*');
+      const { data, error } = await supabase.from('content_locked_programs').select('*');
+      // Never read a failed load as "nothing saved": saving over that would lose work.
+      if (error) return setError(error.message);
+      setError(null);
       const m: Record<string, LockedDay[]> = {};
       const r: Record<string, boolean> = {};
       for (const row of (data ?? []) as LockedProgram[]) {
@@ -315,7 +322,7 @@ export function useLockedPrograms() {
       setReviewed(r);
     })();
   }, [tick]);
-  return { locks, reviewed, reload: () => setTick((t) => t + 1) };
+  return { locks, reviewed, error, reload: () => setTick((t) => t + 1) };
 }
 
 // Save a working copy (days) with an explicit reviewed flag. Editing preserves

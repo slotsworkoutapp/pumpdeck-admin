@@ -54,7 +54,7 @@ export function coverageStatus(actual: number, target: number): CoverageStatus {
 
 // Tailwind classes for a coverage chip by status: red under, amber over, plain on.
 export function statusChip(s: CoverageStatus): string {
-  if (s === 'under') return 'bg-rose-100 text-rose-700';
+  if (s === 'under') return 'bg-red-100 text-red-700';
   if (s === 'over') return 'bg-amber-100 text-amber-700';
   return 'text-slate-700';
 }

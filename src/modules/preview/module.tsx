@@ -1,11 +1,12 @@
 import type { AdminModule } from '../types';
-import Preview from './Preview';
+import ProgramPage from './ProgramPage';
+import ProgramsList from './ProgramsList';
 
 export const previewModule: AdminModule = {
   id: 'preview',
   label: 'Program preview',
   icon: <EyeIcon />,
-  routes: [{ element: <Preview /> }],
+  routes: [{ element: <ProgramsList /> }, { path: ':key/:minutes/:goal', element: <ProgramPage /> }],
 };
 
 function EyeIcon() {

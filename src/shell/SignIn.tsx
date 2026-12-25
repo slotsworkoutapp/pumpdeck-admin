@@ -23,10 +23,10 @@ export default function SignIn({ notAdmin }: { notAdmin?: boolean }) {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-slate-100 px-4">
+    <div className="grid min-h-screen place-items-center bg-white px-4">
       <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
         <div className="mb-4 flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-lg bg-slate-900 text-sm font-black text-white">P</span>
+          <img src="/logo.svg" alt="" className="size-8 rounded-lg" />
           <span className="font-bold">Slots Admin</span>
         </div>
 
@@ -47,7 +47,7 @@ export default function SignIn({ notAdmin }: { notAdmin?: boolean }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-accent"
             />
             {error && <p className="text-sm text-red-600">{error}</p>}
             <button

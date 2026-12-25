@@ -115,7 +115,7 @@ export default function LandingPhotos() {
             without a release; it falls back to its built-in photos if this list is empty.
           </p>
         </div>
-        <label className="shrink-0 cursor-pointer rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+        <label className="shrink-0 cursor-pointer rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700">
           {busy ? 'Working…' : 'Upload photos'}
           <input
             ref={fileInput}

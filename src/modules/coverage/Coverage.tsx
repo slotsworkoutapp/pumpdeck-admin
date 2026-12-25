@@ -45,7 +45,7 @@ export default function Coverage() {
       <p className="mb-4 max-w-2xl text-sm text-slate-500">
         Each cell is <strong>weekly sets delivered / balanced target</strong> for that group at this session length. The target is the
         group's fair (weighted) share of the split's total sets — legs/back heavy, arms light — computed over only the groups it trains,
-        so a small balanced split reads on-target. <span className="font-semibold text-rose-600">Red</span> = under,
+        so a small balanced split reads on-target. <span className="font-semibold text-red-600">Red</span> = under,
         <span className="font-semibold text-amber-600"> amber</span> = over (too much).
         <span className="text-slate-400"> Grey dash</span> = not trained.
       </p>
@@ -58,7 +58,7 @@ export default function Coverage() {
               <button
                 key={m}
                 onClick={() => setMinutes(m)}
-                className={`px-4 py-1.5 text-sm font-semibold ${minutes === m ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                className={`px-4 py-1.5 text-sm font-semibold ${minutes === m ? 'bg-accent-tint text-accent-text' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
               >{m}m</button>
             ))}
           </div>

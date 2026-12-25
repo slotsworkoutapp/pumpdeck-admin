@@ -242,11 +242,12 @@ export default function RecipeEditor() {
                   value={String(s.priority)}
                   onChange={(e) => setSlot(i, { priority: Number(e.target.value) })}
                   className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs text-slate-700"
-                  title="Lower-priority slots are trimmed first when the session is short on time (e.g. de-emphasize the medial triceps head)."
+                  title="Which of a muscle's extra slots to keep when the session is short on time. Its first slot always leads."
                 >
-                  <option value="3">High</option>
-                  <option value="2">Normal</option>
-                  <option value="1">Low</option>
+                  <option value="1">1 · Highest</option>
+                  <option value="2">2 · High</option>
+                  <option value="3">3 · Low</option>
+                  <option value="4">4 · Lowest</option>
                 </select>
               </label>
             </div>
@@ -272,7 +273,7 @@ function Num({ label, value, onChange }: { label: string; value: number; onChang
         type="number"
         value={value}
         onChange={(e) => onChange(parseInt(e.target.value || '0', 10))}
-        className="w-14 rounded border border-slate-300 px-1.5 py-1 text-sm outline-none focus:border-slate-500"
+        className="w-14 rounded border border-slate-300 px-1.5 py-1 text-sm outline-none focus:border-accent"
       />
     </label>
   );

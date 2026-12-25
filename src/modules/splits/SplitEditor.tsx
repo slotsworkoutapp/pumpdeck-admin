@@ -1,200 +1,338 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Icon, Row, RowGroup, Section, SheetBar, SidePanel, SwitchRow, Tile } from '../../components/appUi';
+import { BodyPair } from '../../components/BodyCrop';
+import { GROUPS, groupsForMuscles, musclesForGroups, orderedMuscles, type PickMuscle } from '../../components/MusclePicker';
 import { supabase } from '../../lib/supabase';
-import { useSplits, useRecipes, useCatalog, type SplitDay, type ContentSlot, type Catalog } from '../../lib/content';
-import { Field, TextField, NumberField, SelectField, Toggle, SaveBar } from '../../components/ui';
-import { GroupMap } from '../../components/GroupMap';
-import { MusclePicker, orderedMuscles, groupsForMuscles, musclesForGroups } from '../../components/MusclePicker';
+import { useCatalog, useLockedPrograms, useRecipes, useSplits, type Catalog, type ContentRecipe, type ContentSplit, type SplitDay } from '../../lib/content';
+import { GROUP_LABEL } from '../../lib/coverage';
+import { LENGTHS, slotInfo, useDayPlans, type DayPlan } from '../../lib/dayPlans';
+import { SlotPicture } from '../recipes/dayParts';
+import { byWeekday, WEEKDAY_NAME, WEEKDAYS, WeekStrip } from './week';
 
-const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-const slotGroup = (s: ContentSlot, c: Catalog): string | null =>
-  s.slot_kind === 'muscle' ? c.musclesById.get(s.muscle_id ?? '')?.group_raw ?? null : c.familiesByKey.get(s.family_key ?? '')?.muscle_group_raw ?? null;
-const slotLabel = (s: ContentSlot, c: Catalog): string =>
-  s.slot_kind === 'muscle' ? c.musclesById.get(s.muscle_id ?? '')?.name ?? 'Muscle' : c.familiesByKey.get(s.family_key ?? '')?.display_name ?? '?';
-
+/** One split: its name, and its week a card per training day. */
 export default function SplitEditor() {
   const { key } = useParams();
-  // The "new" route has no `:key` param, so `key` is undefined there — treat a
-  // missing key as new too, else "create" silently hits the update path.
-  const isNew = !key || key === 'new';
-  const nav = useNavigate();
-  const { splits, loading } = useSplits();
-  const { recipes } = useRecipes();
-  const { catalog } = useCatalog();
-  const recipeByType = useMemo(() => new Map((recipes ?? []).map((r) => [r.day_type, r])), [recipes]);
+  const { splits, error: e1 } = useSplits();
+  const { recipes, error: e2 } = useRecipes();
+  const { catalog, error: e3 } = useCatalog();
+  const { plans, error: e4 } = useDayPlans();
+  const { locks, error: e5 } = useLockedPrograms();
+  const error = e1 ?? e2 ?? e3 ?? e4 ?? e5;
+  if (error) return <div className="p-8 text-red-600">Failed to load: {error}</div>;
+  if (!splits || !recipes || !catalog || !plans || !locks) return <div className="p-8 text-slate-400">Loading…</div>;
+  // The "new" route has no `:key`.
+  const split = key ? splits.find((s) => s.key === key) : null;
+  if (split === undefined) return <div className="p-8 text-slate-500">This split doesn't exist any more.</div>;
+  const programs = split ? Object.keys(locks).filter((id) => id.startsWith(`${split.key}|`)).length : 0;
+  return <Editor key={key ?? 'new'} split={split} splits={splits} recipes={recipes} catalog={catalog} plans={plans} programs={programs} />;
+}
 
-  const [newKey, setNewKey] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [blurb, setBlurb] = useState('');
-  const [days, setDays] = useState(3);
-  const [enabled, setEnabled] = useState(true);
-  const [assignments, setAssignments] = useState<SplitDay[]>([]);
+type Form = { display_name: string; blurb: string; enabled: boolean; days: SplitDay[] };
+const NUMBER = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
+
+/** "6-day Push / Pull" → "sixDayPushPull": the id the app knows the split by.
+    Letters and numbers only, starting with a letter, and never changed later. */
+function newKey(name: string, taken: string[]): string {
+  const words = name.replace(/[1-7]/g, (n) => ` ${NUMBER[Number(n)]} `).split(/[^a-zA-Z0-9]+/).filter(Boolean);
+  const joined = words.map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w.toLowerCase())).join('');
+  const base = /^[a-z]/i.test(joined) ? joined : `split${joined}`;
+  let key = base;
+  for (let n = 2; taken.includes(key); n++) key = `${base}V${n}`;
+  return key;
+}
+
+const shape = (days: SplitDay[]) => JSON.stringify([...days].sort(byWeekday).map((d) => [d.weekday, d.day_type]));
+
+function Editor({ split, splits, recipes, catalog, plans, programs }: { split: ContentSplit | null; splits: ContentSplit[]; recipes: ContentRecipe[]; catalog: Catalog; plans: DayPlan[]; programs: number }) {
+  const nav = useNavigate();
+  const all = orderedMuscles(catalog.muscles);
+  const [start] = useState<Form>(() => ({
+    display_name: split?.display_name ?? '',
+    blurb: split?.blurb ?? '',
+    enabled: split?.enabled ?? true,
+    days: split?.day_assignments ?? [],
+  }));
+  const [form, setForm] = useState(start);
+  const [panel, setPanel] = useState<{ kind: 'day' | 'muscles'; index: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const closePanel = useCallback(() => setPanel(null), []);
 
-  useEffect(() => {
-    if (isNew || !splits) return;
-    const s = splits.find((x) => x.key === key);
-    if (s) {
-      setDisplayName(s.display_name);
-      setBlurb(s.blurb ?? '');
-      setDays(s.min_days);
-      setEnabled(s.enabled);
-      setAssignments(s.day_assignments.map((d) => ({ ...d })));
-    }
-  }, [splits, key, isNew]);
+  const put = (change: Partial<Form>) => setForm((f) => ({ ...f, ...change }));
+  const setDay = (i: number, change: Partial<SplitDay>) => setForm((f) => ({ ...f, days: f.days.map((d, j) => (j === i ? { ...d, ...change } : d)) }));
+  /** A day saved before muscles were chosen one by one has only groups. */
+  const musclesOf = (d: SplitDay) => d.muscles ?? musclesForGroups(all, d.groups);
+  const recipeOf = (d: SplitDay) => recipes.find((r) => r.day_type === d.day_type);
+  const withMuscles = (ids: string[]) => ({ muscles: ids, groups: groupsForMuscles(all, ids) });
 
-  const recipeOptions = useMemo(
-    () => (recipes ?? []).map((r) => ({ value: r.day_type, label: `${r.display_name} (${r.day_type})` })),
-    [recipes]
-  );
+  const changed = JSON.stringify(form) !== JSON.stringify(start);
+  const weekChanged = programs > 0 && shape(form.days) !== shape(start.days);
+  const missing = !form.display_name.trim() ? 'Give it a name.' : !form.days.length ? 'Pick at least one day.' : null;
 
-  const setDay = (i: number, patch: Partial<SplitDay>) =>
-    setAssignments((a) => a.map((d, j) => (j === i ? { ...d, ...patch } : d)));
+  function pressWeekday(weekday: number) {
+    const at = form.days.findIndex((d) => d.weekday === weekday);
+    if (at >= 0) return document.getElementById(`day-${weekday}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    put({ days: [...form.days, { weekday, day_name: '', day_type: null, groups: [], muscles: [] }] });
+    setPanel({ kind: 'day', index: form.days.length });
+  }
 
-  const allMuscles = useMemo(() => orderedMuscles(catalog?.muscles), [catalog]);
+  /** Onto a day that's taken, the two trade places. */
+  function moveDay(i: number, weekday: number) {
+    const from = form.days[i].weekday;
+    put({ days: form.days.map((d, j) => (j === i ? { ...d, weekday } : d.weekday === weekday ? { ...d, weekday: from } : d)) });
+  }
 
-  /// A day's muscle ids, expanding its groups for rows written before
-  /// per-muscle assignments existed (migration 0153).
-  const dayMuscles = (d: SplitDay): string[] => d.muscles ?? musclesForGroups(allMuscles, d.groups);
-
-  /// `groups` is derived from the chosen muscles, never edited directly.
-  const writeMuscles = (i: number, ids: string[]) =>
-    setDay(i, { muscles: ids, groups: groupsForMuscles(allMuscles, ids) });
+  /** The workout for a day. Its name and muscles follow, unless you've set your own. */
+  function pickRecipe(i: number, r: ContentRecipe) {
+    const d = form.days[i];
+    const ownName = d.day_name.trim() && d.day_name !== recipeOf(d)?.display_name;
+    const like = splits.flatMap((s) => s.day_assignments).find((x) => x.day_type === r.day_type);
+    const muscles = like
+      ? musclesOf(like)
+      : musclesForGroups(all, r.slots.map((s) => slotInfo({ familyKey: s.family_key, muscleId: s.muscle_id }, catalog).group).filter((g) => g !== null));
+    setDay(i, { day_type: r.day_type, ...(ownName ? {} : { day_name: r.display_name }), ...(musclesOf(d).length ? {} : withMuscles(muscles)) });
+    setPanel(null);
+  }
 
   async function save() {
-    setError(null);
-    if (!displayName.trim()) return setError('Display name is required.');
-    const payload = {
-      display_name: displayName.trim(),
-      blurb: blurb.trim() || null,
-      min_days: days,
-      max_days: days,
-      enabled,
-      day_assignments: assignments,
-    };
     setSaving(true);
-    let error;
-    if (isNew) {
-      const k = newKey.trim();
-      if (!/^[a-zA-Z][a-zA-Z0-9]*$/.test(k)) {
-        setSaving(false);
-        return setError('Key must start with a letter and contain only letters/numbers, no spaces (e.g. sixPushPullArms).');
-      }
-      if ((splits ?? []).some((s) => s.key === k)) {
-        setSaving(false);
-        return setError(`Key "${k}" already exists.`);
-      }
-      const maxSort = Math.max(0, ...(splits ?? []).map((s) => s.sort_order));
-      ({ error } = await supabase.from('content_split_templates').insert({ key: k, sort_order: maxSort + 1, ...payload }));
-    } else {
-      ({ error } = await supabase.from('content_split_templates').update(payload).eq('key', key));
-    }
+    setError(null);
+    const payload = {
+      display_name: form.display_name.trim(),
+      blurb: form.blurb.trim() || null,
+      // The app offers a split for exactly the days it trains.
+      min_days: form.days.length,
+      max_days: form.days.length,
+      enabled: form.enabled,
+      day_assignments: [...form.days].sort((a, b) => a.weekday - b.weekday),
+    };
+    const table = supabase.from('content_split_templates');
+    const { error } = split
+      ? await table.update(payload).eq('key', split.key)
+      : await table.insert({ key: newKey(form.display_name, splits.map((s) => s.key)), sort_order: Math.max(0, ...splits.map((s) => s.sort_order)) + 1, ...payload });
     setSaving(false);
     if (error) setError(error.message);
     else nav('/splits');
   }
 
   async function del() {
-    if (!confirm(`Delete split "${displayName}"? This can't be undone.`)) return;
+    if (!split || !confirm(`Delete "${split.display_name}"? This can't be undone.`)) return;
     setSaving(true);
-    const { error } = await supabase.from('content_split_templates').delete().eq('key', key);
+    const { error } = await supabase.from('content_split_templates').delete().eq('key', split.key);
     setSaving(false);
     if (error) setError(error.message);
     else nav('/splits');
   }
 
-  if (loading) return <div className="p-8 text-slate-400">Loading…</div>;
-
+  const open = panel && form.days[panel.index];
   return (
-    <div className="mx-auto max-w-3xl p-6">
-      <h1 className="mb-1 text-2xl font-bold text-slate-900">{isNew ? 'New split' : displayName || 'Edit split'}</h1>
-      {isNew ? (
-        <div className="mb-6 mt-2">
-          <Field label="Key" hint="letters/numbers, no spaces — the app matches splits on this and it can't change later">
-            <TextField value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="sixPushPullArms" />
-          </Field>
-        </div>
-      ) : (
-        <p className="mb-6 font-mono text-xs text-slate-400">{key}</p>
-      )}
+    <div className="flex h-full flex-col">
+      <SheetBar
+        title={split ? form.display_name || 'Split' : 'New split'}
+        closeIcon="back"
+        onClose={() => (!changed || confirm('Leave without saving your changes?')) && nav('/splits')}
+        actionLabel={saving ? 'Saving…' : 'Save'}
+        actionDisabled={saving || !changed || !!missing}
+        onAction={save}
+      />
+      <div className="@container flex-1 overflow-y-auto px-6 pb-16 pt-2">
+        <div className="mx-auto flex max-w-5xl flex-col gap-7">
+          {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-[15px] text-red-600">{error}</p>}
+          {weekChanged && (
+            <p className="rounded-2xl bg-amber-50 px-4 py-3 text-[15px] text-amber-800">
+              This split has {programs} saved {programs === 1 ? 'program' : 'programs'} built on the old week. After saving, reset {programs === 1 ? 'it' : 'them'} in Program preview and review again.
+            </p>
+          )}
 
-      <div className="mb-6 space-y-4">
-        <div className="grid grid-cols-3 gap-4">
-          <div className="col-span-2">
-            <Field label="Display name">
-              <TextField value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-            </Field>
+          <Section title="Name" note={changed ? missing : null}>
+            <RowGroup>
+              <TextRow label="Name" value={form.display_name} placeholder="4-day Upper / Lower" onChange={(v) => put({ display_name: v })} strong />
+              <TextRow label="Description" value={form.blurb} placeholder="A few words on who it suits" onChange={(v) => put({ blurb: v })} />
+            </RowGroup>
+          </Section>
+
+          <Section title={`Week · ${form.days.length} ${form.days.length === 1 ? 'day' : 'days'}`} note="Tap a white day to train on it. People can move the days around when they choose this split.">
+            <div className="rounded-[20px] bg-slate-100 px-5 py-4 [&_.bg-slate-100]:bg-white">
+              <span className="mx-auto block max-w-md"><WeekStrip on={form.days.map((d) => d.weekday)} size={42} onPress={pressWeekday} /></span>
+            </div>
+          </Section>
+
+          <div className="grid gap-3 @lg:grid-cols-2 @4xl:grid-cols-3">
+            {form.days
+              .map((day, index) => ({ day, index, weekday: day.weekday }))
+              .sort(byWeekday)
+              .map(({ day, index }) => (
+                <DayCard
+                  key={day.weekday}
+                  day={day}
+                  muscles={musclesOf(day)}
+                  total={all.length}
+                  recipe={recipeOf(day)}
+                  plans={plans.filter((p) => p.day_type === day.day_type)}
+                  catalog={catalog}
+                  onMove={(w) => moveDay(index, w)}
+                  onName={(day_name) => setDay(index, { day_name })}
+                  onDay={() => setPanel({ kind: 'day', index })}
+                  onMuscles={() => setPanel({ kind: 'muscles', index })}
+                  onRemove={() => put({ days: form.days.filter((_, j) => j !== index) })}
+                />
+              ))}
           </div>
-          <Field label="Days / week">
-            <NumberField value={days} onChange={(e) => setDays(parseInt(e.target.value || '0', 10))} />
-          </Field>
+
+          <RowGroup>
+            <SwitchRow title="In the app" subtitle="Off hides it when people choose a split" value={form.enabled} onChange={(v) => put({ enabled: v })} />
+            {split && <Row title="Delete split" destructive chevron={false} onPress={del} />}
+          </RowGroup>
         </div>
-        <Field label="Blurb">
-          <TextField value={blurb} onChange={(e) => setBlurb(e.target.value)} />
-        </Field>
       </div>
 
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-sm font-bold text-slate-700">Days</span>
-        <button
-          onClick={() => setAssignments((a) => [...a, { weekday: 2, day_name: '', day_type: null, groups: [], muscles: [] }])}
-          className="rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-200"
-        >
-          + Add day
+      {panel?.kind === 'day' && open && (
+        <SidePanel title={`${WEEKDAY_NAME[open.weekday]}'s workout`} onClose={closePanel}>
+          <div className="flex-1 overflow-y-auto p-4 pb-12">
+            <RowGroup>
+              {recipes.map((r) => {
+                const groups = [...new Set(r.slots.map((s) => slotInfo({ familyKey: s.family_key, muscleId: s.muscle_id }, catalog).group))].filter((g) => g !== null);
+                return (
+                  <Row
+                    key={r.id}
+                    title={r.display_name}
+                    subtitle={groups.map((g) => GROUP_LABEL[g] ?? g).join(', ')}
+                    leading={<SlotPicture muscleId={null} group={groups[0] ?? null} catalog={catalog} size={36} />}
+                    trailing={open.day_type === r.day_type && <Icon name="check" size={18} width={2.5} className="text-accent-text" />}
+                    chevron={false}
+                    onPress={() => pickRecipe(panel.index, r)}
+                  />
+                );
+              })}
+            </RowGroup>
+          </div>
+        </SidePanel>
+      )}
+      {panel?.kind === 'muscles' && open && (
+        <SidePanel title={`${open.day_name || WEEKDAY_NAME[open.weekday]}: muscles`} onClose={closePanel} actionLabel="Done">
+          <Muscles all={all} value={musclesOf(open)} catalog={catalog} onChange={(ids) => setDay(panel.index, withMuscles(ids))} />
+        </SidePanel>
+      )}
+    </div>
+  );
+}
+
+function TextRow({ label, value, placeholder, onChange, strong }: { label: string; value: string; placeholder: string; onChange: (v: string) => void; strong?: boolean }) {
+  return (
+    <input
+      aria-label={label}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      className={`min-h-[52px] w-full bg-transparent px-4 text-[17px] outline-none placeholder:font-normal placeholder:text-slate-400 focus:bg-selected ${strong ? 'font-semibold' : ''}`}
+    />
+  );
+}
+
+/** A training day: what it works lit on a body, its workout, and how far along that is. */
+function DayCard({ day, muscles, total, recipe, plans, catalog, onMove, onName, onDay, onMuscles, onRemove }: {
+  day: SplitDay;
+  muscles: string[];
+  total: number;
+  recipe?: ContentRecipe;
+  plans: DayPlan[];
+  catalog: Catalog;
+  onMove: (weekday: number) => void;
+  onName: (name: string) => void;
+  onDay: () => void;
+  onMuscles: () => void;
+  onRemove: () => void;
+}) {
+  const lit = muscles.map((id) => catalog.musclesById.get(id)).filter((m) => m !== undefined);
+  return (
+    <section id={`day-${day.weekday}`} aria-label={WEEKDAY_NAME[day.weekday]} className="flex flex-col rounded-[20px] border border-slate-200 bg-white">
+      <div className="flex items-center justify-between p-3 pb-0">
+        <label className="relative flex items-center rounded-full bg-accent-tint text-[13px] font-semibold text-accent-text hover:bg-accent/40">
+          <select aria-label="Weekday" value={day.weekday} onChange={(e) => onMove(Number(e.target.value))} className="cursor-pointer appearance-none rounded-full bg-transparent py-1.5 pl-3 pr-7 outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            {WEEKDAYS.map((w) => <option key={w} value={w}>{WEEKDAY_NAME[w]}</option>)}
+          </select>
+          <Icon name="next" size={11} width={3} className="pointer-events-none absolute right-2.5 rotate-90" />
+        </label>
+        <button type="button" aria-label={`Remove ${WEEKDAY_NAME[day.weekday]}`} onClick={onRemove} className="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600">
+          <Icon name="close" size={15} width={2.5} />
         </button>
       </div>
 
-      <div className="space-y-3">
-        {assignments.map((d, i) => (
-          <div key={i} className="rounded-lg border border-slate-200 bg-white p-3">
-            <div className="flex items-center gap-2">
-              <div className="w-24">
-                <SelectField
-                  value={String(d.weekday)}
-                  onChange={(v) => setDay(i, { weekday: parseInt(v, 10) })}
-                  options={WD.map((w, idx) => ({ value: String(idx + 1), label: w }))}
+      <button type="button" aria-label="Change muscles" onClick={onMuscles} className="py-2 hover:opacity-80">
+        <BodyPair muscles={lit} height={150} />
+      </button>
+
+      <input
+        aria-label="Day name"
+        value={day.day_name}
+        placeholder="Name this day"
+        onChange={(e) => onName(e.target.value)}
+        className="mx-2 rounded-xl px-2 py-1 text-center text-[17px] font-semibold outline-none placeholder:font-normal placeholder:text-slate-400 hover:bg-slate-100 focus:bg-selected"
+      />
+
+      <div className="mt-2 flex flex-col">
+        <Line label="Workout" onPress={onDay}>{recipe ? recipe.display_name : <span className="font-semibold text-amber-600">Choose</span>}</Line>
+        <Line label="Muscles" onPress={onMuscles}>{muscles.length === 0 ? <span className="font-semibold text-amber-600">Choose</span> : muscles.length === total ? 'All' : muscles.length}</Line>
+      </div>
+
+      {recipe && (
+        <Link to={`/recipes/${recipe.id}`} title="Open this day" className="mt-auto grid grid-cols-3 gap-1.5 border-t border-slate-200 p-3 hover:opacity-80">
+          {LENGTHS.map((m) => {
+            const plan = plans.find((p) => p.minutes === m);
+            return (
+              <span key={m} className={`flex flex-col items-center rounded-xl py-1.5 text-[13px] ${plan?.done ? 'bg-emerald-50 text-emerald-700' : plan ? 'bg-accent-tint text-accent-text' : 'bg-slate-100 text-slate-500'}`}>
+                <span className="font-semibold tabular-nums">{m} min</span>
+                {plan?.done ? 'Finished' : plan ? 'Draft' : 'Not yet'}
+              </span>
+            );
+          })}
+        </Link>
+      )}
+    </section>
+  );
+}
+
+const Line = ({ label, onPress, children }: { label: string; onPress: () => void; children: ReactNode }) => (
+  <button type="button" onClick={onPress} className="flex min-h-11 items-center gap-2 border-t border-slate-200 px-4 text-left text-[15px] hover:bg-slate-50">
+    <span className="flex-1 text-slate-500">{label}</span>
+    <span className="truncate">{children}</span>
+    <Icon name="next" size={12} width={2.5} className="text-slate-400" />
+  </button>
+);
+
+/** Every muscle by body part. Rear delts can be on pull day while the rest of
+    the shoulders are on push, so it's per muscle, with a shortcut for the group. */
+function Muscles({ all, value, catalog, onChange }: { all: PickMuscle[]; value: string[]; catalog: Catalog; onChange: (ids: string[]) => void }) {
+  return (
+    <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 pb-12">
+      <p className="text-[15px] leading-5 text-slate-500">The muscles this day is for, as the app shows them.</p>
+      {GROUPS.map((g) => {
+        const ids = all.filter((m) => m.group === g).map((m) => m.id);
+        const every = ids.every((id) => value.includes(id));
+        const others = value.filter((id) => !ids.includes(id));
+        return (
+          <section key={g} className="flex flex-col gap-2">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-[17px] font-semibold">{GROUP_LABEL[g]}</h2>
+              <button type="button" onClick={() => onChange(every ? others : [...others, ...ids])} className="text-[13px] font-semibold text-accent-text hover:underline">
+                {every ? 'Clear' : 'Select all'}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {all.filter((m) => m.group === g).map((m) => (
+                <Tile
+                  key={m.id}
+                  picture={<SlotPicture muscleId={m.id} group={g} catalog={catalog} size={36} />}
+                  name={m.name}
+                  on={value.includes(m.id)}
+                  onPress={() => onChange(value.includes(m.id) ? value.filter((x) => x !== m.id) : [...value, m.id])}
                 />
-              </div>
-              <div className="flex-1">
-                <TextField value={d.day_name} onChange={(e) => setDay(i, { day_name: e.target.value })} placeholder="Day name (e.g. Push Day)" />
-              </div>
-              <div className="w-52">
-                <SelectField value={d.day_type ?? ''} onChange={(v) => setDay(i, { day_type: v || null })} options={recipeOptions} placeholder="— no recipe —" />
-              </div>
-              <button onClick={() => setAssignments((a) => a.filter((_, j) => j !== i))} className="px-2 text-sm text-red-500 hover:text-red-700">✕</button>
+              ))}
             </div>
-
-            {/* What the selected recipe actually builds */}
-            {d.day_type && recipeByType.get(d.day_type) && catalog && (
-              <div className="mt-2 flex flex-wrap gap-1">
-                {recipeByType.get(d.day_type)!.slots.map((sl, k) => (
-                  <span key={k} className="flex items-center gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 text-[11px] text-slate-600">
-                    <GroupMap group={slotGroup(sl, catalog)} className="size-4 object-contain" />
-                    {slotLabel(sl, catalog)}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* Muscles this day trains — same pills as the program preview. */}
-            <div className="mt-2">
-              <MusclePicker
-                all={allMuscles}
-                value={dayMuscles(d)}
-                onChange={(ids) => writeMuscles(i, ids)}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-4">
-        <Toggle checked={enabled} onChange={setEnabled} label="Enabled" />
-      </div>
-
-      <SaveBar onSave={save} onCancel={() => nav('/splits')} onDelete={isNew ? undefined : del} saving={saving} error={error} />
+          </section>
+        );
+      })}
     </div>
   );
 }
