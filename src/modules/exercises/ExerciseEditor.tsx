@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { useCatalog, type Catalog, type ContentMuscle } from '../../lib/content';
 import { EquipmentPicture, Row, RowGroup, RowValue, Section, SheetBar, SwitchRow } from '../../components/appUi';
 import { BodyCrop } from '../../components/BodyCrop';
+import { REGION_LABEL, regionOf } from '../../lib/regions';
 import { blank, cap, isFiled, isStretchy, KINDS, kindOf, membersOf, primariesOf, toRow, TYPES, type Form, type SetForm } from './editor/form';
 import MediaBlock from './editor/MediaBlock';
 import PickPages, { EQUIPMENT, Poster, type Page } from './editor/PickPages';
@@ -112,7 +113,8 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
   const names = (list: { name: string }[]) => list.map((m) => m.name).join(', ');
   const primaries = muscles(primariesOf(form));
   const secondaries = muscles(form.secondary_muscle_ids);
-  const taggedNames = [...form.primary_groups_raw.map(cap), ...secondaries.map((m) => m.name)].join(', ');
+  const region = regionOf(form.primary_groups_raw);
+  const taggedNames = [...(region ? [REGION_LABEL[region]] : form.primary_groups_raw.map(cap)), ...secondaries.map((m) => m.name)].join(', ');
   const taggedMuscles = [...catalog.muscles.filter((m) => form.primary_groups_raw.includes(m.group_raw)), ...secondaries];
   const family = form.movement_family_key;
   const members = family ? membersOf(catalog, family, id) : [];
@@ -201,7 +203,7 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
                 <Row
                   title="Muscles"
                   subtitle={taggedNames}
-                  trailing={taggedNames ? <MusclePictures muscles={taggedMuscles} /> : <RowValue required={needsHome} />}
+                  trailing={region ? <MusclePicture muscles={taggedMuscles} side="front" /> : taggedNames ? <MusclePictures muscles={taggedMuscles} /> : <RowValue required={needsHome} />}
                   onPress={() => openPage('tagged')}
                 />
               )}
@@ -278,10 +280,14 @@ function MusclePictures({ muscles }: { muscles: ContentMuscle[] }) {
   return (
     <span className="flex">
       {muscles.slice(0, 3).map((m) => (
-        <span key={m.id} className="-ml-1.5 overflow-hidden rounded-lg border border-slate-200 bg-white">
-          <BodyCrop muscles={[m]} size={28} fill={0.72} />
-        </span>
+        <MusclePicture key={m.id} muscles={[m]} />
       ))}
     </span>
   );
 }
+
+const MusclePicture = ({ muscles, side }: { muscles: ContentMuscle[]; side?: 'front' }) => (
+  <span className="-ml-1.5 overflow-hidden rounded-lg border border-slate-200 bg-white">
+    <BodyCrop muscles={muscles} side={side} size={28} fill={0.72} />
+  </span>
+);

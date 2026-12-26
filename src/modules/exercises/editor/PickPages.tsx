@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EquipmentPicture, Icon, Row, RowGroup, SheetBar, SwitchRow, Tile, type IconName } from '../../../components/appUi';
 import { BodyCrop, GroupCrop } from '../../../components/BodyCrop';
+import { BODY_REGIONS, REGION_GROUPS, REGION_LABEL, regionOf } from '../../../lib/regions';
 import { GROUP_ORDER } from '../../../lib/bodymap';
 import type { Catalog, ContentMuscle } from '../../../lib/content';
 import { iconEmoji } from '../../../lib/collectionStyle';
-import { cap, collectionsOf, familiesFor, isStretchy, KINDS, kindOf, membersOf, primariesOf, toggled, togglePrimary, TYPES, withKind, type Form, type SetForm } from './form';
+import { cap, collectionsOf, familiesFor, isStretchy, KINDS, kindOf, membersOf, primariesOf, toggled, togglePrimary, toggleRegion, toggleTagged, TYPES, withKind, type Form, type SetForm } from './form';
 import { RestPicker } from './RestPicker';
 
 // The editor's pick pages, as in the app: each row opens one, sliding in from
@@ -209,20 +210,36 @@ function Muscles({
 
 const MuscleCrop = ({ muscle }: { muscle: ContentMuscle }) => <BodyCrop muscles={[muscle]} size={36} />;
 
-/// Warm-ups and stretches: whole groups, then exact muscles for LEGS only. A
-/// quad stretch and a calf stretch really are different things people ask for;
-/// every other group stops at the group, which is how the catalog avoids a
+/// Warm-ups and stretches, as in the app: upper, lower or full body, then body
+/// parts, then exact muscles for LEGS and BACK only. A quad stretch and a calf
+/// stretch really are different things, and lats aren't lower back; every
+/// other group stops at the group, which is how the catalog avoids a
 /// chest stretch filed against Mid Chest. A group that already holds a tag
 /// stays listed, so the page never hides something it would save.
 function Tagged({ form, setForm, catalog }: { form: Form; setForm: SetForm; catalog: Catalog }) {
   const [shown] = useState(() =>
-    GROUP_ORDER.filter((g) => g === 'legs' || form.secondary_muscle_ids.some((id) => catalog.musclesById.get(id)?.group_raw === g)),
+    GROUP_ORDER.filter((g) => g === 'legs' || g === 'back' || form.secondary_muscle_ids.some((id) => catalog.musclesById.get(id)?.group_raw === g)),
   );
+  const region = regionOf(form.primary_groups_raw);
   return (
     <>
-      <Intro>Choose every group it reaches: a doorway chest stretch is chest and shoulders. For legs, you can also pick the exact muscles.</Intro>
+      <Intro>Most warm-ups and stretches are upper or lower body. Or choose body parts, or for legs and back, the exact muscles.</Intro>
       <section className="flex flex-col gap-2">
-        <h2 className="text-[17px] font-semibold">Whole groups</h2>
+        <h2 className="text-[17px] font-semibold">Upper or lower body</h2>
+        <Grid>
+          {BODY_REGIONS.map((r) => (
+            <Tile
+              key={r}
+              picture={<BodyCrop muscles={catalog.muscles.filter((m) => REGION_GROUPS[r].includes(m.group_raw))} side="front" size={36} />}
+              name={REGION_LABEL[r]}
+              on={region === r}
+              onPress={() => setForm((f) => toggleRegion(f, r, catalog))}
+            />
+          ))}
+        </Grid>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h2 className="text-[17px] font-semibold">Body parts</h2>
         <Grid>
           {GROUP_ORDER.map((g) => (
             <Tile
@@ -239,7 +256,7 @@ function Tagged({ form, setForm, catalog }: { form: Form; setForm: SetForm; cata
         catalog={catalog}
         groups={shown}
         selected={form.secondary_muscle_ids}
-        onToggle={(id) => setForm((f) => ({ ...f, secondary_muscle_ids: toggled(f.secondary_muscle_ids, id) }))}
+        onToggle={(id) => setForm((f) => toggleTagged(f, id, catalog))}
       />
     </>
   );

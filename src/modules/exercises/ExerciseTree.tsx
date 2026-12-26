@@ -1,13 +1,16 @@
 import { useMemo } from 'react';
 import { kindLabel, equipmentLabel, type Catalog, type ContentExercise } from '../../lib/content';
 import { GROUP_ORDER as MAPPED_GROUPS } from '../../lib/bodymap';
+import { BODY_REGIONS, REGION_GROUPS, REGION_LABEL, regionOf, type BodyRegion } from '../../lib/regions';
+import { BodyCrop } from '../../components/BodyCrop';
 
 const HAS_MAP = new Set<string>(MAPPED_GROUPS);
 
 // Muscle group → Primary muscle → Variation → Exercises, mirroring the app's
 // add-exercise browser so the full default structure is visible.
-const GROUP_ORDER = ['chest', 'back', 'shoulders', 'legs', 'core', 'biceps', 'triceps', 'forearms', 'focus', 'cardio', 'other'];
+const GROUP_ORDER = [...BODY_REGIONS, 'chest', 'back', 'shoulders', 'legs', 'core', 'biceps', 'triceps', 'forearms', 'focus', 'cardio', 'other'];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const isRegion = (key: string): key is BodyRegion => key in REGION_LABEL;
 
 interface FamNode { key: string; name: string; sort: number; exercises: ContentExercise[] }
 interface MuscleNode { id: string; name: string; sort: number; families: FamNode[]; loose: ContentExercise[] }
@@ -33,8 +36,8 @@ export default function ExerciseTree({
   const groups = useMemo<GroupNode[]>(() => {
     const byName = (a: ContentExercise, b: ContentExercise) => a.name.localeCompare(b.name);
 
-    // `groupFilter` carries three kinds of filter. An anatomical group is
-    // matched on the group node below; the other two can't be, so they narrow
+    // `groupFilter` carries four kinds of filter. An anatomical group or a
+    // body region ('upper') is matched on the group node below; the other two can't be, so they narrow
     // the exercises up front:
     //   'chest'        — a muscle group
     //   'focus:<id>'   — one training type (Mobility, Plyometrics, ...)
@@ -76,9 +79,13 @@ export default function ExerciseTree({
       // chest stretch really is chest AND shoulders, and showing it once under
       // whichever came first would answer "are there chest stretches?" wrongly
       // for one of them.
+      //
+      // One filed as upper, lower or full body gets that one heading instead
+      // of a copy under each of its seven or so groups.
       const groupFiled = !anatomical && !!e.primary_groups_raw?.length;
+      const region = groupFiled ? regionOf(e.primary_groups_raw) : null;
       const filedGroups = groupFiled
-        ? e.primary_groups_raw!
+        ? region ? [region] : e.primary_groups_raw!
         // Cardio with neither a muscle nor a collection gets its own group
         // rather than "Other / No primary muscle". Guarded on having no home at
         // all, so Yoga — cardio-typed AND tagged Mobility — stays under Mobility.
@@ -140,7 +147,7 @@ export default function ExerciseTree({
         })
         .sort((a, b) => a.sort - b.sort);
       const count = seen.size;
-      return { key: g, label: g === 'focus' ? 'Collections' : cap(g), count, muscles };
+      return { key: g, label: isRegion(g) ? REGION_LABEL[g] : g === 'focus' ? 'Collections' : cap(g), count, muscles };
     });
   }, [catalog, groupFilter, kindFilter]);
 
@@ -159,11 +166,13 @@ export default function ExerciseTree({
           // The exercise-level filters above already narrowed things, so every
           // remaining group is relevant; only an anatomical filter matches here.
           if (!groupFilter || groupFilter === 'cardio' || groupFilter.startsWith('focus:')) return true;
-          return g.key === groupFilter;
+          // An upper body stretch is a chest stretch too, so Chest shows both.
+          return g.key === groupFilter || (isRegion(g.key) && REGION_GROUPS[g.key].includes(groupFilter));
         })
         .map((g) => (
         <div key={g.key} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-100 px-4 py-2">
+            {isRegion(g.key) && <BodyCrop muscles={catalog.muscles.filter((m) => REGION_GROUPS[g.key as BodyRegion].includes(m.group_raw))} side="front" size={28} />}
             {HAS_MAP.has(g.key) && <img src={`/maps/${g.key}.svg`} alt="" className="size-7 object-contain" />}
             <span className="font-bold uppercase tracking-wide text-slate-700">{g.label}</span>
             <span className="text-xs font-semibold text-slate-400">{g.count}</span>

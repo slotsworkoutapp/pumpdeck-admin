@@ -5,6 +5,8 @@ import { validateCatalog } from './validate';
 import ExerciseTree from './ExerciseTree';
 import { usePosters } from './usePosters';
 import { GROUP_ORDER, GROUP_COLORS } from '../../lib/bodymap';
+import { BODY_REGIONS, REGION_GROUPS, REGION_LABEL, type BodyRegion } from '../../lib/regions';
+import { BodyCrop } from '../../components/BodyCrop';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -66,8 +68,12 @@ export default function ExercisesList() {
         map: null as string | null,
         emoji: FOCUS_EMOJI[m.name] ?? '✨',
       }));
-    return [...groups, ...focuses];
-  }, [catalog]);
+    // Only warm-ups and stretches are filed by region.
+    const regions = kindFilter === 'normal' ? [] : BODY_REGIONS.map((r) => ({
+      value: r as string, label: REGION_LABEL[r], color: 'var(--color-accent-text)', map: null as string | null, emoji: '',
+    }));
+    return [...regions, ...groups, ...focuses];
+  }, [catalog, kindFilter]);
 
 
   const errorCount = issues.filter((i) => i.severity === 'error').length;
@@ -148,7 +154,10 @@ export default function ExercisesList() {
             <button
               key={k.label}
               // No toggling off — that would be "all" by another route.
-              onClick={() => setKindFilter(k.value)}
+              onClick={() => {
+                setKindFilter(k.value);
+                if (k.value === 'normal' && groupFilter && groupFilter in REGION_LABEL) setGroupFilter(null);
+              }}
               className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                 active ? 'bg-accent-tint text-accent-text' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
@@ -167,13 +176,15 @@ export default function ExercisesList() {
                 <button
                   key={c.value}
                   onClick={() => setGroupFilter(active ? null : c.value)}
-                  style={active ? { borderColor: color, backgroundColor: `${color}12` } : undefined}
+                  style={active ? { borderColor: color, backgroundColor: `color-mix(in srgb, ${color} 7%, transparent)` } : undefined}
                   className={`flex w-20 flex-col items-center rounded-xl border px-2 py-2 transition ${
                     active ? '' : 'border-slate-200 bg-white opacity-70 hover:opacity-100'
                   }`}
                 >
                   {c.map ? (
                     <img src={`/maps/${c.map}.svg`} alt="" className="h-14 w-full object-contain" />
+                  ) : c.value in REGION_LABEL ? (
+                    <BodyCrop muscles={catalog.muscles.filter((m) => REGION_GROUPS[c.value as BodyRegion].includes(m.group_raw))} side="front" size={56} />
                   ) : (
                     <div className="flex h-14 w-full items-center justify-center text-3xl">{c.emoji}</div>
                   )}

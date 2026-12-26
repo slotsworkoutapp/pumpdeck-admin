@@ -1,4 +1,5 @@
 import type { Catalog, ContentExercise, ContentMuscle } from '../../../lib/content';
+import { REGION_GROUPS, regionOf, type BodyRegion } from '../../../lib/regions';
 
 // The exercise editor's working copy and its rules, apart from how it looks.
 
@@ -84,6 +85,33 @@ export function togglePrimary(f: Form, id: string, c: Catalog, exerciseId: strin
     secondary_muscle_ids: f.secondary_muscle_ids.filter((x) => x !== id),
     primary_groups_raw: next.length ? [] : f.primary_groups_raw,
     movement_family_key: drop ? null : f.movement_family_key,
+  };
+}
+
+/// Upper, lower or full body as its whole groups; picked again, none. Exact
+/// muscles outside it come off: the app files a new user's copy under every
+/// tagged muscle's group too, so one left over would undo the region.
+export function toggleRegion(f: Form, region: BodyRegion, c: Catalog): Form {
+  const on = regionOf(f.primary_groups_raw) === region;
+  const groups = REGION_GROUPS[region];
+  return {
+    ...f,
+    primary_muscle_id: null,
+    primary_groups_raw: on ? [] : [...groups],
+    secondary_muscle_ids: on ? f.secondary_muscle_ids : f.secondary_muscle_ids.filter((id) => groups.includes(c.musclesById.get(id)?.group_raw ?? '')),
+  };
+}
+
+/// An exact muscle on a warm-up or stretch. One outside the chosen region adds
+/// its body part, for the same reason: the page shows what the app will.
+export function toggleTagged(f: Form, id: string, c: Catalog): Form {
+  const group = c.musclesById.get(id)?.group_raw;
+  const adding = !f.secondary_muscle_ids.includes(id);
+  const widen = adding && !!group && !!regionOf(f.primary_groups_raw) && !f.primary_groups_raw.includes(group);
+  return {
+    ...f,
+    secondary_muscle_ids: toggled(f.secondary_muscle_ids, id),
+    primary_groups_raw: widen ? [...f.primary_groups_raw, group] : f.primary_groups_raw,
   };
 }
 
