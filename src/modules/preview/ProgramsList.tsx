@@ -28,14 +28,14 @@ export default function ProgramsList() {
     <div className="@container mx-auto flex max-w-5xl flex-col gap-7 p-6 pb-16">
       <div>
         <h1 className="text-[28px] font-bold leading-9 tracking-tight">Program preview</h1>
-        <p className="text-[15px] text-slate-500">Every program people can get. The ones you review go into the app exactly as you see them.</p>
+        <p className="text-[15px] text-slate-500">Every program people can get, live in the app as you see it here.</p>
       </div>
       <div className="flex flex-col gap-2 rounded-[20px] bg-slate-100 p-4">
         <span className="text-[17px] font-semibold tabular-nums">{done} of {all.length} reviewed</span>
         <span className="h-2 overflow-hidden rounded-full bg-white">
           <span className="block h-full rounded-full bg-accent" style={{ width: `${all.length ? (done / all.length) * 100 : 0}%` }} />
         </span>
-        <span className="text-[13px] text-slate-500">Ready means every day in it is finished, so it only needs your OK.</span>
+        <span className="text-[13px] text-slate-500">Until you review a program, it changes when its days do. Reviewed ones stay as they are.</span>
       </div>
       {counts.map((n) => section(`${n} ${n === 1 ? 'day' : 'days'} a week`, live.filter((s) => s.min_days === n)))}
       {off.length > 0 && section('Turned off', off)}

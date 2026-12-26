@@ -80,20 +80,21 @@ export function Pill({ children, onPress, danger, disabled }: { children: ReactN
   );
 }
 
-export function SlotLine({ slot, goalKey, catalog, open, onPress }: { slot: DaySlot; goalKey: string; catalog: Catalog; open: boolean; onPress: () => void }) {
+export function SlotLine({ slot, goalKey, catalog, open, note, onPress }: { slot: DaySlot; goalKey: string; catalog: Catalog; open: boolean; note?: string | null; /** Left out when it's locked: it only shows. */ onPress?: () => void }) {
   const { reps, rest } = targetFor(slot, goalKey);
   const { name, group } = slotInfo(slot, catalog);
   const uniform = reps.every((r) => r === reps[0]);
   return (
-    <button type="button" aria-expanded={open} onClick={onPress} className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-slate-50">
+    <button type="button" aria-expanded={onPress && open} disabled={!onPress} onClick={onPress} className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left enabled:hover:bg-slate-50">
       <SlotPicture muscleId={slot.muscleId} group={group} catalog={catalog} />
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold leading-5">{name}</span>
         <span className="block text-[13px] tabular-nums leading-[18px] text-slate-500">
           {reps.length} × {uniform ? reps[0] : reps.join(', ')} · {formatRest(rest)} rest
+          {note && <span className="font-semibold text-accent-text"> · {note}</span>}
         </span>
       </span>
-      <Icon name="next" size={13} width={2.5} className={`text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`} />
+      {onPress && <Icon name="next" size={13} width={2.5} className={`text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`} />}
     </button>
   );
 }

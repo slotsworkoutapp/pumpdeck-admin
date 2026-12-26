@@ -1,114 +1,130 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { Row, RowGroup, Section, SelectRow, SheetBar, SwitchRow, TextRow } from '../../components/appUi';
+import { GroupCrop } from '../../components/BodyCrop';
+import { GROUP_ORDER } from '../../lib/bodymap';
+import { useCatalog, type Catalog, type ContentFamily } from '../../lib/content';
 import { supabase } from '../../lib/supabase';
-import { useCatalog, type ContentFamily } from '../../lib/content';
-import { Field, TextField, NumberField, SelectField, Toggle, SaveBar } from '../../components/ui';
+import { exercisesUsing, whereUsed } from '../../lib/whereUsed';
+import { ExerciseCards } from '../exercises/ExerciseCards';
+import { cap } from '../exercises/editor/form';
 
-const GROUPS = ['chest', 'back', 'shoulders', 'legs', 'core', 'biceps', 'triceps', 'forearms'];
-
-const blank: ContentFamily = {
-  key: '',
-  display_name: '',
-  muscle_group_raw: 'chest',
-  sort_order: 999,
-  enabled: true,
-};
+/** Its permanent id, from its group and first name: "chest.incline_press". */
+function newKey(group: string, name: string, taken: Map<string, unknown>): string {
+  const base = `${group}.${name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('_') || 'variation'}`;
+  let key = base;
+  for (let n = 2; taken.has(key); n++) key = `${base}_${n}`;
+  return key;
+}
 
 export default function VariationEditor() {
   const { key } = useParams();
-  // The "new" route has no `:key` param, so `key` is undefined there — treat a
-  // missing key as new too, else "create" silently hits the update path.
-  const isNew = !key || key === 'new';
-  const nav = useNavigate();
-  const { catalog, loading } = useCatalog();
+  const { catalog, error, loading } = useCatalog();
+  if (loading) return <div className="p-8 text-slate-400">Loading…</div>;
+  if (error || !catalog) return <div className="p-8 text-red-600">Failed to load: {error}</div>;
+  // The "new" route has no `:key`.
+  const family = key ? catalog.familiesByKey.get(key) : null;
+  if (family === undefined) return <div className="p-8 text-slate-500">This variation doesn't exist any more.</div>;
+  return <Editor key={key ?? 'new'} family={family} catalog={catalog} />;
+}
 
-  const [form, setForm] = useState<ContentFamily>(blank);
+function Editor({ family, catalog }: { family: ContentFamily | null; catalog: Catalog }) {
+  const nav = useNavigate();
+  const [start] = useState(() => ({
+    display_name: family?.display_name ?? '',
+    muscle_group_raw: family ? family.muscle_group_raw : 'chest',
+    enabled: family?.enabled ?? true,
+  }));
+  const [form, setForm] = useState(start);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (isNew || !catalog) return;
-    const f = catalog.families.find((x) => x.key === key);
-    if (f) setForm(f);
-  }, [catalog, key, isNew]);
-
-  // Member exercises (membership lives on the exercise's movement_family_key).
-  const members = useMemo(
-    () => (catalog?.exercises ?? []).filter((e) => e.movement_family_key === (isNew ? '' : key)),
-    [catalog, key, isNew]
-  );
-
-  const set = <K extends keyof ContentFamily>(k: K, v: ContentFamily[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const put = (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change }));
+  const changed = JSON.stringify(form) !== JSON.stringify(start);
+  const members = family ? exercisesUsing(catalog, family.key) : [];
+  const leave = (to: string) => (!changed || confirm('Discard changes?')) && nav(to);
 
   async function save() {
-    setError(null);
-    if (!form.key.trim()) return setError('Key is required (e.g. chest.new_press).');
-    if (!form.display_name.trim()) return setError('Display name is required.');
+    const name = form.display_name.trim();
+    const group = form.muscle_group_raw;
+    // Chest and Shoulders both have a "Press", so only the same group clashes.
+    if (catalog.families.some((f) => f.key !== family?.key && !f.key.startsWith('group.') && f.muscle_group_raw === group && f.display_name.trim().toLowerCase() === name.toLowerCase())) {
+      return setError(`${group ? cap(group) : 'This list'} already has a variation called "${name}".`);
+    }
+    if (family?.enabled && !form.enabled && members.length && !confirm(`Turn off ${name}? ${members.length === 1 ? '1 exercise is' : `${members.length} exercises are`} still in it, and new accounts would get ${members.length === 1 ? 'it' : 'them'} without a variation.`)) return;
+    const fields = { ...form, display_name: name };
     setSaving(true);
-    const { error } = await supabase.from('content_families').upsert({
-      ...form,
-      key: form.key.trim(),
-      display_name: form.display_name.trim(),
-    });
+    const table = supabase.from('content_families');
+    // A new one goes last in its group.
+    const { error } = family
+      ? await table.update(fields).eq('key', family.key)
+      : await table.insert({
+          key: newKey(group ?? 'other', name, catalog.familiesByKey),
+          ...fields,
+          sort_order: Math.max(-1, ...catalog.families.filter((f) => f.muscle_group_raw === group).map((f) => f.sort_order)) + 1,
+        });
     setSaving(false);
-    if (error) setError(error.message);
+    if (error) setError(`Couldn't save: ${error.message}`);
     else nav('/exercises');
   }
 
-  async function del() {
-    if (!confirm(`Delete variation "${form.display_name}"? Exercises keep their key but lose this label.`)) return;
+  async function remove() {
+    if (!family) return;
     setSaving(true);
-    const { error } = await supabase.from('content_families').delete().eq('key', key);
-    setSaving(false);
-    if (error) setError(error.message);
-    else nav('/exercises');
+    try {
+      const used = await whereUsed(family.key, catalog);
+      if (used.length) return setError(`Can't delete ${family.display_name} while it's used by ${used.join(', ')}. Take it off those first.`);
+      if (!confirm(`Delete ${family.display_name}? This can't be undone. People who already have it keep it.`)) return;
+      const { error } = await supabase.from('content_families').delete().eq('key', family.key);
+      if (error) throw new Error(error.message);
+      nav('/exercises');
+    } catch (e) {
+      setError(`Couldn't delete: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setSaving(false);
+    }
   }
-
-  if (loading) return <div className="p-8 text-slate-400">Loading…</div>;
 
   return (
-    <div className="mx-auto max-w-2xl p-6">
-      <h1 className="mb-6 text-2xl font-bold text-slate-900">{isNew ? 'New variation' : form.display_name || 'Edit variation'}</h1>
-      <div className="space-y-4">
-        <Field label="Key" hint={isNew ? 'Stable id, e.g. chest.incline_press — pick carefully, it can’t change later.' : 'Fixed after creation.'}>
-          <TextField value={form.key} onChange={(e) => set('key', e.target.value)} disabled={!isNew} placeholder="chest.incline_press" />
-        </Field>
-        <Field label="Display name">
-          <TextField value={form.display_name} onChange={(e) => set('display_name', e.target.value)} placeholder="Incline Press" />
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Muscle group">
-            <SelectField value={form.muscle_group_raw ?? ''} onChange={(v) => set('muscle_group_raw', v || null)} options={GROUPS.map((g) => ({ value: g, label: g }))} placeholder="—" />
-          </Field>
-          <Field label="Sort order">
-            <NumberField value={form.sort_order} onChange={(e) => set('sort_order', parseInt(e.target.value || '0', 10))} />
-          </Field>
-        </div>
-        <Toggle checked={form.enabled} onChange={(v) => set('enabled', v)} label="Enabled" />
+    <div className="flex h-full flex-col">
+      <SheetBar
+        title={family?.display_name ?? 'New variation'}
+        closeIcon="back"
+        onClose={() => leave('/exercises')}
+        actionLabel={saving ? 'Saving…' : 'Save'}
+        actionDisabled={saving || !changed || !form.display_name.trim()}
+        onAction={save}
+      />
+      <div className="flex-1 overflow-y-auto px-4 pb-16 pt-2">
+        <div className="mx-auto flex max-w-xl flex-col gap-6">
+          {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-[15px] text-red-600">{error}</p>}
 
-        {!isNew && (
-          <div>
-            <p className="mb-1 text-sm font-semibold text-slate-700">
-              Exercises in this variation ({members.length})
-            </p>
-            <p className="mb-2 text-xs text-slate-400">Set an exercise’s variation from the Exercises tab.</p>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm">
-              {members.length ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {members.map((m) => (
-                    <span key={m.id} className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
-                      {m.name}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <span className="text-slate-400">No exercises yet.</span>
-              )}
-            </div>
-          </div>
-        )}
+          {form.muscle_group_raw && <div className="grid place-items-center"><GroupCrop group={form.muscle_group_raw} muscles={catalog.muscles} size={128} /></div>}
+
+          <Section title="Name" note="A variation is one movement done different ways, like Incline Press with a barbell, dumbbells or a machine.">
+            <RowGroup>
+              <TextRow label="Name" value={form.display_name} placeholder="Incline Press" onChange={(display_name) => put({ display_name })} strong />
+              <SelectRow
+                title="Muscle group"
+                value={form.muscle_group_raw ?? ''}
+                options={[...(start.muscle_group_raw ? [] : [{ value: '', label: 'None' }]), ...GROUP_ORDER.map((g) => ({ value: g, label: cap(g) }))]}
+                onChange={(g) => put({ muscle_group_raw: g || null })}
+              />
+            </RowGroup>
+          </Section>
+
+          <RowGroup>
+            <SwitchRow title="In the app" subtitle="Turn it off and new accounts don't get it. People who have it keep it." value={form.enabled} onChange={(enabled) => put({ enabled })} />
+          </RowGroup>
+
+          {family && (
+            <Section title={`Exercises ${members.length}`} note={members.length ? 'To add or remove one, change the variation on that exercise.' : null}>
+              <ExerciseCards exercises={members} catalog={catalog} onOpen={(id) => leave(`/exercises/${id}`)} />
+            </Section>
+          )}
+
+          {family && <RowGroup><Row title="Delete variation" destructive chevron={false} onPress={() => !saving && remove()} /></RowGroup>}
+        </div>
       </div>
-      <SaveBar onSave={save} onCancel={() => nav('/exercises')} onDelete={isNew ? undefined : del} saving={saving} error={error} />
     </div>
   );
 }

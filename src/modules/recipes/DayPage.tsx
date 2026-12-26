@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Icon, Row, RowGroup, SheetBar } from '../../components/appUi';
-import { supabase } from '../../lib/supabase';
-import { useCatalog, useGoals, useRecipes, useSplits, type Catalog, type ContentGoal, type ContentRecipe, type LockedProgram, type LockedSlot } from '../../lib/content';
+import { useCatalog, useGoals, useRecipes, useSplits, type Catalog, type ContentGoal, type ContentRecipe, type LockedSlot } from '../../lib/content';
 import {
-  dayMinutes, fromLockedSlots, isStrength, isTooLong, LENGTHS, programsUsing, saveDayPlans, useDayPlans,
+  dayMinutes, fromLockedSlots, isStrength, isTooLong, LENGTHS, saveDayPlans, useDayPlans,
   type DayPlan, type DaySlot, type Length,
 } from '../../lib/dayPlans';
 import { generateProgram } from '../../lib/generate';
@@ -22,22 +21,14 @@ export default function DayPage() {
   const { goals, error: e3 } = useGoals();
   const { splits, error: e4 } = useSplits();
   const { plans, error: e5, reload } = useDayPlans();
-  const [programs, setPrograms] = useState<LockedProgram[] | null>(null);
-  const [e6, setE6] = useState<string | null>(null);
-  useEffect(() => {
-    supabase.from('content_locked_programs').select('*').then(({ data, error }) => {
-      if (error) setE6(error.message);
-      else setPrograms(data as LockedProgram[]);
-    });
-  }, []);
 
-  const error = e1 ?? e2 ?? e3 ?? e4 ?? e5 ?? e6;
+  const error = e1 ?? e2 ?? e3 ?? e4 ?? e5;
   if (error) return <div className="p-8 text-red-600">Failed to load: {error}</div>;
-  if (!recipes || !catalog || !goals || !splits || !plans || !programs) return <div className="p-8 text-slate-400">Loading…</div>;
+  if (!recipes || !catalog || !goals || !splits || !plans) return <div className="p-8 text-slate-400">Loading…</div>;
   const recipe = recipes.find((r) => r.id === id);
   if (!recipe) return <div className="p-8 text-slate-500">This day doesn't exist any more.</div>;
   const inSplits = splits.filter((s) => s.enabled && s.day_assignments.some((d) => d.day_type === recipe.day_type)).map((s) => s.display_name);
-  return <Editor key={recipe.id} recipe={recipe} catalog={catalog} goals={goals} plans={plans} programs={programs} inSplits={inSplits} onSaved={reload} />;
+  return <Editor key={recipe.id} recipe={recipe} catalog={catalog} goals={goals} plans={plans} inSplits={inSplits} onSaved={reload} />;
 }
 
 /** What the old recipe makes at this length, as a place to start. */
@@ -54,7 +45,7 @@ const byLength = <T,>(f: (m: Length) => T) => Object.fromEntries(LENGTHS.map((m)
 const same = (a: DayPlan, b: DayPlan) => JSON.stringify(a.slots) === JSON.stringify(b.slots) && a.done === b.done;
 const pickOf = (s: DaySlot): Pick => ({ familyKey: s.familyKey, muscleId: s.muscleId });
 
-function Editor({ recipe, catalog, goals, plans, programs, inSplits, onSaved }: { recipe: ContentRecipe; catalog: Catalog; goals: ContentGoal[]; plans: DayPlan[]; programs: LockedProgram[]; inSplits: string[]; onSaved: () => Promise<void> }) {
+function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: ContentRecipe; catalog: Catalog; goals: ContentGoal[]; plans: DayPlan[]; inSplits: string[]; onSaved: () => Promise<void> }) {
   const nav = useNavigate();
   const dayType = recipe.day_type;
   const muscleGoal = goals.find((g) => !isStrength(g.goal_key)) ?? goals[0];
@@ -98,7 +89,7 @@ function Editor({ recipe, catalog, goals, plans, programs, inSplits, onSaved }: 
   async function save(list: DayPlan[]) {
     setSaving(true);
     setError(null);
-    const failed = await saveDayPlans(list, catalog);
+    const failed = await saveDayPlans(list);
     // On a failure the edits stay, so Save again is the retry.
     if (!failed) await onSaved();
     setSaving(false);
@@ -139,7 +130,6 @@ function Editor({ recipe, catalog, goals, plans, programs, inSplits, onSaved }: 
     setDrag(null);
   }
 
-  const using = LENGTHS.flatMap((m) => programsUsing(programs, dayType, m));
   const picked = picking && picking.index !== null ? days[picking.minutes].slots[picking.index] : null;
 
   return (
@@ -165,9 +155,9 @@ function Editor({ recipe, catalog, goals, plans, programs, inSplits, onSaved }: 
             </p>
           </div>
           {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-[15px] text-red-600">{error}</p>}
-          {using.length > 0 && changed.length > 0 && (
+          {inSplits.length > 0 && changed.length > 0 && (
             <p className="rounded-2xl bg-amber-50 px-4 py-3 text-[15px] text-amber-800">
-              Saving also updates the programs already using this day.
+              Saving changes this day in the app, in every program you haven't reviewed.
             </p>
           )}
 
@@ -184,6 +174,7 @@ function Editor({ recipe, catalog, goals, plans, programs, inSplits, onSaved }: 
                 saving={saving}
                 onOpen={(index) => setOpen(index === null ? null : { minutes, index })}
                 onSlots={(slots) => setSlots(minutes, slots)}
+                unlocked={LENGTHS.filter((m) => m !== minutes && !days[m].done)}
                 onCopy={(slot, to) => setSlots(to, [...days[to].slots, slot])}
                 onPick={(index) => setPicking({ minutes, index })}
                 onDrag={(index) => setDrag(index === null ? null : { minutes, index })}
@@ -194,7 +185,7 @@ function Editor({ recipe, catalog, goals, plans, programs, inSplits, onSaved }: 
           </div>
 
           <RowGroup>
-            <Row title="Name and old recipe" subtitle="The recipe still builds any program you haven't reviewed" onPress={() => nav(`/recipes/${recipe.id}/recipe`)} />
+            <Row title="Name and old recipe" subtitle="The recipe is only used for a length you haven't saved" onPress={() => nav(`/recipes/${recipe.id}/recipe`)} />
           </RowGroup>
         </div>
       </div>
@@ -212,7 +203,7 @@ function Editor({ recipe, catalog, goals, plans, programs, inSplits, onSaved }: 
   );
 }
 
-function Column({ day, state, goalKey, catalog, open, drag, saving, onOpen, onSlots, onCopy, onPick, onDrag, onDrop, onDone }: {
+function Column({ day, state, goalKey, catalog, open, drag, saving, unlocked, onOpen, onSlots, onCopy, onPick, onDrag, onDrop, onDone }: {
   day: DayPlan;
   /** What to call it until it's finished. */
   state: string;
@@ -221,6 +212,8 @@ function Column({ day, state, goalKey, catalog, open, drag, saving, onOpen, onSl
   open: number | null;
   drag: Spot | null;
   saving: boolean;
+  /** The other lengths that can still be changed. */
+  unlocked: Length[];
   onOpen: (index: number | null) => void;
   onSlots: (slots: DaySlot[]) => void;
   onCopy: (slot: DaySlot, to: Length) => void;
@@ -263,13 +256,14 @@ function Column({ day, state, goalKey, catalog, open, drag, saving, onOpen, onSl
 
       <ul
         onDragOver={(e) => {
-          if (!drag) return;
+          if (!drag || done) return;
           e.preventDefault();
           if (e.target === e.currentTarget) setOver(slots.length);
         }}
         onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(null)}
         onDrop={(e) => {
           e.preventDefault();
+          if (done) return;
           onDrop(at ?? slots.length);
           setOver(null);
         }}
@@ -278,14 +272,14 @@ function Column({ day, state, goalKey, catalog, open, drag, saving, onOpen, onSl
         {slots.map((s, i) => (
           <li
             key={i}
-            draggable={open !== i}
+            draggable={!done && open !== i}
             onDragStart={(e) => {
               e.dataTransfer.setData('text/plain', '');
               onDrag(i);
             }}
             onDragEnd={() => onDrag(null)}
             onDragOver={(e) => {
-              if (!drag) return;
+              if (!drag || done) return;
               const r = e.currentTarget.getBoundingClientRect();
               setOver(e.clientY < r.top + r.height / 2 ? i : i + 1);
             }}
@@ -295,11 +289,11 @@ function Column({ day, state, goalKey, catalog, open, drag, saving, onOpen, onSl
             {(at === i || (at === slots.length && i === slots.length - 1)) && (
               <span className={`pointer-events-none absolute inset-x-3 z-10 h-[3px] rounded-full bg-accent ${at === i ? '-top-px' : '-bottom-px'}`} />
             )}
-            <SlotLine slot={s} goalKey={goalKey} catalog={catalog} open={open === i} onPress={() => onOpen(open === i ? null : i)} />
-            {open === i && (
+            <SlotLine slot={s} goalKey={goalKey} catalog={catalog} open={!done && open === i} onPress={done ? undefined : () => onOpen(open === i ? null : i)} />
+            {!done && open === i && (
               <SlotEditor slot={s} goalKey={goalKey} onChange={(next) => set(i, next)}>
                 <Pill onPress={() => onPick(i)}>Change muscle</Pill>
-                {LENGTHS.filter((m) => m !== minutes).map((m) => (
+                {unlocked.map((m) => (
                   <Pill key={m} onPress={() => onCopy(s, m)}>Copy to {m} min</Pill>
                 ))}
                 <Pill disabled={i === 0} onPress={() => move(i, i - 1)}>Move up</Pill>
@@ -312,9 +306,11 @@ function Column({ day, state, goalKey, catalog, open, drag, saving, onOpen, onSl
       </ul>
 
       <div className="flex flex-col gap-3 p-4 pt-2">
-        <button type="button" onClick={() => onPick(null)} className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-accent-tint text-[15px] font-semibold text-accent-text hover:bg-accent/40">
-          <Icon name="plus" size={14} width={3} /> Add slot
-        </button>
+        {!done && (
+          <button type="button" onClick={() => onPick(null)} className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-accent-tint text-[15px] font-semibold text-accent-text hover:bg-accent/40">
+            <Icon name="plus" size={14} width={3} /> Add slot
+          </button>
+        )}
         <button
           type="button"
           aria-pressed={done}
@@ -323,7 +319,7 @@ function Column({ day, state, goalKey, catalog, open, drag, saving, onOpen, onSl
           className={`flex h-11 items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold disabled:opacity-50 ${done ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-900 text-white hover:bg-slate-700'}`}
         >
           {done && <Icon name="check" size={15} width={3} />}
-          {done ? 'Finished' : 'Mark finished'}
+          {done ? 'Finished · Unlock' : 'Mark finished'}
         </button>
       </div>
     </section>

@@ -6,10 +6,13 @@ import { fromLockedSlots, isStrength, LENGTHS, slotInfo, strengthRule, toLockedS
 import { generateProgram, type GenDay } from '../../lib/generate';
 
 // A program is one split at one length for one goal. Until it's saved it's put
-// together here: finished days as written, the old recipes for the rest.
+// together here: days as written, drafts included, and the old recipe only for a
+// day nobody has written yet. The app does the same (slots-app
+// generator/day-plans.ts), so this is what people get. Reviewed = frozen.
 
 export interface Scenario { id: string; split: ContentSplit; minutes: Length; goal: ContentGoal }
-export type Status = 'reviewed' | 'edited' | 'ready' | 'none';
+/** ready = every day finished; draft = every day written, some not finished. */
+export type Status = 'reviewed' | 'edited' | 'ready' | 'draft' | 'none';
 
 const toLocked = (program: GenDay[]): LockedDay[] =>
   program.map((d) => ({
@@ -57,19 +60,26 @@ export function usePrograms() {
   if (error || !splits || !recipes || !allGoals || !catalog || !locks || !plans) return { error, data: null };
 
   const goals = allGoals.filter((g) => g.enabled);
-  const finished = (dayType: string | null, minutes: number) => plans.find((p) => p.done && p.day_type === dayType && p.minutes === minutes);
+  const written = (dayType: string | null, minutes: number) => plans.find((p) => p.day_type === dayType && p.minutes === minutes);
+  const isFinished = (dayType: string | null, minutes: number) => !!written(dayType, minutes)?.done;
 
   const scenarios = (split: ContentSplit): Scenario[] =>
     goals.flatMap((goal) => LENGTHS.map((minutes) => ({ id: lockId(split.key, minutes, goal.goal_key), split, minutes, goal })));
 
-  /** The program as people would get it once reviewed. */
+  /** The program as people get it. */
   const programOf = ({ id, split, minutes, goal }: Scenario): LockedDay[] => {
-    if (locks[id]) return repaired(locks[id], catalog);
+    const fromPlan = (dayType: string | null) => {
+      const plan = written(dayType, minutes);
+      return plan && toLockedSlots(plan.slots, goal.goal_key, catalog);
+    };
+    // Changed but not reviewed: the days left alone still follow the shared ones.
+    if (locks[id]) {
+      const days = repaired(locks[id], catalog);
+      return reviewed[id] ? days : days.map((d) => ({ ...d, slots: (d.fromDay && fromPlan(d.dayType)) || d.slots }));
+    }
     const made = generateProgram(split, recipes as ContentRecipe[], goal, minutes, catalog).map((d) => {
-      const plan = finished(d.dayType, minutes);
-      if (!plan) return d;
-      const slots = toLockedSlots(plan.slots, goal.goal_key, catalog) as unknown as GenDay['slots'];
-      return { ...d, slots, dropped: 0, note: undefined, fromDay: true };
+      const slots = fromPlan(d.dayType) as unknown as GenDay['slots'] | undefined;
+      return slots ? { ...d, slots, dropped: 0, note: undefined, fromDay: true } : d;
     });
     return toLocked(made);
   };
@@ -77,10 +87,12 @@ export function usePrograms() {
   const statusOf = ({ id, split, minutes }: Scenario): Status => {
     if (reviewed[id]) return 'reviewed';
     if (locks[id]) return 'edited';
-    return split.day_assignments.length && split.day_assignments.every((d) => finished(d.day_type, minutes)) ? 'ready' : 'none';
+    const days = split.day_assignments;
+    if (!days.length || !days.every((d) => written(d.day_type, minutes))) return 'none';
+    return days.every((d) => isFinished(d.day_type, minutes)) ? 'ready' : 'draft';
   };
 
-  return { error: null, data: { splits, recipes, goals, catalog, scenarios, programOf, statusOf, hasSaved: (id: string) => !!locks[id], reviewed, reload } };
+  return { error: null, data: { splits, recipes, goals, catalog, scenarios, programOf, statusOf, isFinished, hasSaved: (id: string) => !!locks[id], reviewed, reload } };
 }
 export type Programs = NonNullable<ReturnType<typeof usePrograms>['data']>;
 
@@ -99,7 +111,7 @@ export const signature = (days: LockedDay[]) =>
 export type Week = Record<number, DaySlot[]>;
 
 /** The program with some days' slots replaced. A day that really changed is
-    this split's own from then on, so it stops following the finished day. */
+    this split's own from then on, so it stops following the shared day. */
 export function withWeek(days: LockedDay[], week: Week, catalog: Catalog): LockedDay[] {
   return days.map((d) => {
     if (!week[d.weekday]) return d;

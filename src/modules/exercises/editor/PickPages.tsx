@@ -1,3 +1,4 @@
+import { SlotMark } from '../pictures';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EquipmentPicture, Icon, Row, RowGroup, SheetBar, SwitchRow, Tile, type IconName } from '../../../components/appUi';
 import { BodyCrop, GroupCrop } from '../../../components/BodyCrop';
@@ -369,8 +370,8 @@ export function Poster({ url, className }: { url?: string; className: string }) 
   return url ? (
     <img src={url} alt="" loading="lazy" className={`object-cover ${className}`} />
   ) : (
-    <span className={`grid place-items-center bg-white text-slate-400 ${className}`}>
-      <Icon name="photo" size={16} />
+    <span className={`grid place-items-center bg-white ${className}`}>
+      <SlotMark size={20} />
     </span>
   );
 }

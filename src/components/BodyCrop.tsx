@@ -48,6 +48,24 @@ const MAP: Record<string, SideSlugs> = {
   neck: { front: ['neck'], back: ['neck'], home: 'front' },
 };
 
+/** The spots worth offering in each group. Ids left out draw the same picture as one here. */
+export const BODY_SPOTS: Record<string, { id: string; label: string }[]> = {
+  chest: [{ id: 'chest', label: 'Chest' }],
+  back: [{ id: 'upper-back', label: 'Lats' }, { id: 'rhomboids', label: 'Upper back' }, { id: 'trapezius', label: 'Traps' }, { id: 'lower-back', label: 'Lower back' }],
+  shoulders: [{ id: 'front-deltoid', label: 'Front' }, { id: 'deltoids', label: 'Front and back' }, { id: 'rear-deltoid', label: 'Rear' }],
+  legs: [
+    { id: 'quadriceps', label: 'Quads' }, { id: 'hamstring', label: 'Hamstrings' }, { id: 'gluteal', label: 'Glutes' }, { id: 'hip-flexors', label: 'Hip flexors' },
+    { id: 'adductors', label: 'Inner thigh' }, { id: 'calves', label: 'Calves' }, { id: 'tibialis', label: 'Shins' },
+  ],
+  core: [{ id: 'abs', label: 'Abs' }, { id: 'obliques', label: 'Sides' }],
+  biceps: [{ id: 'biceps', label: 'Biceps' }],
+  triceps: [{ id: 'triceps', label: 'Triceps' }],
+  forearms: [{ id: 'forearm', label: 'Forearms' }],
+};
+
+/** True when two body map ids light up the same regions. */
+export const samePicture = (a: string | null, b: string | null) => a === b || (!!a && !!b && !!MAP[a] && !!MAP[b] && JSON.stringify([MAP[a].front, MAP[a].back]) === JSON.stringify([MAP[b].front, MAP[b].back]));
+
 /** Where each region sits, as fractions of the figure's width and height. */
 const BOXES: Record<Side, Record<string, Box>> = {
   front: {

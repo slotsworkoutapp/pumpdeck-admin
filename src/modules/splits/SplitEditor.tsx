@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Icon, Row, RowGroup, Section, SheetBar, SidePanel, SwitchRow, Tile } from '../../components/appUi';
+import { Icon, Row, RowGroup, Section, SheetBar, SidePanel, SwitchRow, TextRow, Tile } from '../../components/appUi';
 import { BodyPair } from '../../components/BodyCrop';
 import { GROUPS, groupsForMuscles, musclesForGroups, orderedMuscles, type PickMuscle } from '../../components/MusclePicker';
 import { supabase } from '../../lib/supabase';
@@ -215,18 +215,6 @@ function Editor({ split, splits, recipes, catalog, plans, programs }: { split: C
         </SidePanel>
       )}
     </div>
-  );
-}
-
-function TextRow({ label, value, placeholder, onChange, strong }: { label: string; value: string; placeholder: string; onChange: (v: string) => void; strong?: boolean }) {
-  return (
-    <input
-      aria-label={label}
-      value={value}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      className={`min-h-[52px] w-full bg-transparent px-4 text-[17px] outline-none placeholder:font-normal placeholder:text-slate-400 focus:bg-selected ${strong ? 'font-semibold' : ''}`}
-    />
   );
 }
 

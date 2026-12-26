@@ -19,6 +19,8 @@ const PATHS = {
   route: 'M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7',
   flame: 'M12 21c3.9 0 6.5-2.6 6.5-6.2 0-4.3-3.6-5.6-4-10.8-3 1.2-4.5 4-4.2 6.8-1-.4-1.7-1.3-1.9-2.5-1.8 1.7-2.9 3.9-2.9 6.5C5.5 18.4 8.1 21 12 21z',
   stretch: 'M7 6.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM7 9v7h7l6 1M7 11l6 2 5-2M4 20h16',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.5 4.5',
+  edit: 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z',
   repeat: 'M4 11V9a3 3 0 0 1 3-3h12l-3-3M20 13v2a3 3 0 0 1-3 3H5l3 3',
 };
 export type IconName = keyof typeof PATHS;
@@ -157,6 +159,38 @@ export function RowValue({ value, required }: { value?: string | null; required?
     <span className="text-[17px] font-semibold text-amber-500">Select</span>
   ) : (
     <span className="text-[17px] text-slate-400">Select (optional)</span>
+  );
+}
+
+/** Words typed straight into a row. */
+export function TextRow({ label, value, placeholder, onChange, strong, type = 'text' }: { label: string; value: string; placeholder: string; onChange: (v: string) => void; strong?: boolean; type?: 'text' | 'email' }) {
+  return (
+    <input
+      type={type}
+      aria-label={label}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      className={`min-h-[52px] w-full bg-transparent px-4 text-[17px] outline-none placeholder:font-normal placeholder:text-slate-400 focus:bg-selected ${strong ? 'font-semibold' : ''}`}
+    />
+  );
+}
+
+/** A row whose answer is picked from the browser's own menu. */
+export function SelectRow({ title, value, options, onChange }: { title: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
+  return (
+    <label className="relative flex min-h-[52px] items-center gap-3 px-4 hover:bg-slate-200/60">
+      <span className="flex-1 text-[17px]">{title}</span>
+      <select
+        aria-label={title}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="cursor-pointer appearance-none bg-transparent py-3 pr-6 text-right text-[17px] text-slate-500 outline-none [text-align-last:right] focus-visible:text-accent-text"
+      >
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      <Icon name="next" size={13} width={2.5} className="pointer-events-none absolute right-4 rotate-90 text-slate-400" />
+    </label>
   );
 }
 

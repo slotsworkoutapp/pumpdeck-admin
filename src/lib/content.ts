@@ -287,8 +287,8 @@ export interface LockedDay {
   dayName: string;
   dayType: string | null;
   slots: LockedSlot[];
-  /// Taken as is from the finished day (dayPlans.ts), so saving that day
-  /// updates it here. Gone once the day is changed for this program alone.
+  /// Follows the shared day (dayPlans.ts) as it changes, until the program is
+  /// reviewed. Gone once the day is changed for this program alone.
   fromDay?: boolean;
 }
 export interface LockedProgram {
@@ -492,6 +492,9 @@ export interface ModerationReport {
   target_strikes: number;
   exercise_owner_id: string | null;
   exercise_id: string | null;
+  exercise_name: string | null;
+  /// When it was marked handled (0212); null = still open.
+  resolved_at: string | null;
 }
 
 export function useModerationReports() {

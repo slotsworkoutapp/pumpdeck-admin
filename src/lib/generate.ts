@@ -57,7 +57,7 @@ export interface GenDay {
   dropped: number; // how many recipe slots were trimmed for time
   estMinutes: number; // estimated session length of the kept slots
   note?: string; // e.g. no recipe
-  fromDay?: boolean; // a finished day (dayPlans.ts), not generated
+  fromDay?: boolean; // a shared day (dayPlans.ts), not generated
 }
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

@@ -1,187 +1,256 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { v5 as uuidv5 } from 'uuid';
-import { supabase } from '../../lib/supabase';
-import { useCatalog, type ContentMuscle } from '../../lib/content';
-import { Field, TextField, NumberField, TextArea, SelectField, Toggle, SaveBar } from '../../components/ui';
+import { Icon, Row, RowGroup, Section, SelectRow, SheetBar, SwitchRow, TextRow, Tile } from '../../components/appUi';
+import { BODY_SPOTS, BodyCrop, samePicture } from '../../components/BodyCrop';
+import { GROUP_ORDER } from '../../lib/bodymap';
 import { COLLECTION_COLORS, COLLECTION_ICONS, DEFAULT_COLLECTION_ICON } from '../../lib/collectionStyle';
+import { useCatalog, type Catalog, type ContentMuscle } from '../../lib/content';
+import { supabase } from '../../lib/supabase';
+import { exercisesUsing, whereUsed } from '../../lib/whereUsed';
+import { ExerciseCards } from '../exercises/ExerciseCards';
+import { cap } from '../exercises/editor/form';
+import { CollectionPicture, hasArt } from '../exercises/pictures';
+import { Segmented } from '../recipes/dayParts';
 
-const NAMESPACE = '9e1b7c42-1f3a-4d58-9a2e-6c0b5d8f44a1';
-const GROUPS = ['chest', 'back', 'shoulders', 'legs', 'core', 'biceps', 'triceps', 'forearms', 'focus'];
+const NAMESPACE = '9e1b7c42-1f3a-4d58-9a2e-6c0b5d8f44a1'; // == SeedID namespace
 
-const blank: Omit<ContentMuscle, 'id'> = {
+type Form = Omit<ContentMuscle, 'id'>;
+const spotOf = (group: string) => BODY_SPOTS[group]?.[0]?.id ?? null;
+const blank = (group: string): Form => ({
   name: '',
-  group_raw: 'chest',
-  sort_order: 999,
-  body_map_id: null,
+  group_raw: group,
+  sort_order: 0,
+  body_map_id: spotOf(group),
   description: null,
   color_hex: null,
   icon_name: null,
   groups_by: null,
   exercises_train_muscle: null,
   enabled: true,
-};
+});
 
+/** A muscle, or a collection like Mobility: both are rows of content_muscles, a collection's group being 'focus'. */
 export default function MuscleEditor() {
   const { id } = useParams();
-  // The "new" route has no `:id` param, so `id` is undefined there — treat a
-  // missing id as new too, else "create" silently hits the update path.
-  const isNew = !id || id === 'new';
-  const nav = useNavigate();
-  const { catalog, loading } = useCatalog();
+  const [query] = useSearchParams();
+  const { catalog, error, loading } = useCatalog();
+  if (loading) return <div className="p-8 text-slate-400">Loading…</div>;
+  if (error || !catalog) return <div className="p-8 text-red-600">Failed to load: {error}</div>;
+  // The "new" route has no `:id`.
+  const muscle = id ? catalog.musclesById.get(id) : null;
+  if (muscle === undefined) return <div className="p-8 text-slate-500">This muscle doesn't exist any more.</div>;
+  return <Editor key={id ?? 'new'} muscle={muscle} startAs={query.has('collection') ? 'focus' : 'chest'} catalog={catalog} />;
+}
 
-  const [form, setForm] = useState<Omit<ContentMuscle, 'id'>>(blank);
+function Editor({ muscle, startAs, catalog }: { muscle: ContentMuscle | null; startAs: string; catalog: Catalog }) {
+  const nav = useNavigate();
+  const [start] = useState<Form>(() => {
+    if (!muscle) return blank(startAs);
+    const { id: _, ...rest } = muscle;
+    return rest;
+  });
+  const [form, setForm] = useState(start);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const put = (change: Partial<Form>) => setForm((f) => ({ ...f, ...change }));
 
-  useEffect(() => {
-    if (isNew || !catalog) return;
-    const m = catalog.muscles.find((x) => x.id === id);
-    if (m) {
-      const { id: _omit, ...rest } = m;
-      setForm(rest);
-    }
-  }, [catalog, id, isNew]);
+  const isCollection = form.group_raw === 'focus';
+  const word = isCollection ? 'collection' : 'muscle';
+  const changed = JSON.stringify(form) !== JSON.stringify(start);
+  const spots = BODY_SPOTS[form.group_raw] ?? [];
+  const isCardio = !!muscle && isCollection && muscle.name.trim().toLowerCase() === 'cardio';
+  const using = muscle ? exercisesUsing(catalog, muscle.id) : [];
+  // The ones filed here; a muscle that's only also worked would list half the catalog.
+  const filed = using.filter((e) => [e.primary_muscle_id, e.collection_id, ...(e.additional_primary_muscle_ids ?? [])].includes(muscle!.id));
 
-  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const isFocus = form.group_raw === 'focus';
+  const leave = (to: string) => (!changed || confirm('Discard changes?')) && nav(to);
 
   async function save() {
-    setError(null);
-    if (!form.name.trim()) return setError('Name is required.');
+    const name = form.name.trim();
+    if (catalog.muscles.some((m) => m.id !== muscle?.id && m.name.trim().toLowerCase() === name.toLowerCase())) {
+      return setError(`There's already one called "${name}".`);
+    }
+    if (muscle?.enabled && !form.enabled && using.length && !confirm(`Turn off ${name}? ${using.length === 1 ? '1 exercise still uses' : `${using.length} exercises still use`} it, and new accounts would get ${using.length === 1 ? 'it' : 'them'} without it.`)) return;
+    const row = { ...form, name, description: form.description?.trim() || null };
     setSaving(true);
-    const rowId = isNew ? uuidv5(form.name.trim(), NAMESPACE) : (id as string);
-    const { error } = await supabase.from('content_muscles').upsert({
-      id: rowId,
-      ...form,
-      name: form.name.trim(),
-      body_map_id: form.body_map_id || null,
-      description: form.description || null,
-      color_hex: form.color_hex || null,
-      icon_name: form.icon_name || null,
-    });
+    const table = supabase.from('content_muscles');
+    // A new one goes last in its group. Its id comes from its name, as the app's does.
+    const { error } = muscle
+      ? await table.update(row).eq('id', muscle.id)
+      : await table.insert({ id: uuidv5(name, NAMESPACE), ...row, sort_order: Math.max(-1, ...catalog.muscles.filter((m) => m.group_raw === form.group_raw).map((m) => m.sort_order)) + 1 });
     setSaving(false);
-    if (error) setError(error.message);
-    else nav('/exercises');
+    if (!error) nav('/exercises');
+    else setError(/duplicate key/i.test(error.message) ? `There's already one that started out as "${name}". Pick another name.` : `Couldn't save: ${error.message}`);
   }
 
-  async function del() {
-    if (!confirm(`Delete "${form.name}"? Exercises referencing it may break.`)) return;
+  async function remove() {
+    if (!muscle) return;
     setSaving(true);
-    const { error } = await supabase.from('content_muscles').delete().eq('id', id);
-    setSaving(false);
-    if (error) setError(error.message);
-    else nav('/exercises');
+    try {
+      const used = await whereUsed(muscle.id, catalog);
+      if (used.length) return setError(`Can't delete ${muscle.name} while it's used by ${used.join(', ')}. Take it off those first.`);
+      if (!confirm(`Delete ${muscle.name}? This can't be undone. People who already have it keep it.`)) return;
+      const { error } = await supabase.from('content_muscles').delete().eq('id', muscle.id);
+      if (error) throw new Error(error.message);
+      nav('/exercises');
+    } catch (e) {
+      setError(`Couldn't delete: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setSaving(false);
+    }
   }
-
-  if (loading) return <div className="p-8 text-slate-400">Loading…</div>;
 
   return (
-    <div className="mx-auto max-w-2xl p-6">
-      <h1 className="mb-6 text-2xl font-bold text-slate-900">{isNew ? 'New muscle' : form.name || 'Edit muscle'}</h1>
-      <div className="space-y-4">
-        <Field label="Name">
-          <TextField value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Upper Chest" />
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Group">
-            <SelectField
-              value={form.group_raw}
-              onChange={(v) => set('group_raw', v)}
-              options={GROUPS.map((g) => ({ value: g, label: g === 'focus' ? 'collection (not a muscle)' : g }))}
+    <div className="flex h-full flex-col">
+      <SheetBar
+        title={muscle?.name ?? `New ${word}`}
+        closeIcon="back"
+        onClose={() => leave('/exercises')}
+        actionLabel={saving ? 'Saving…' : 'Save'}
+        actionDisabled={saving || !changed || !form.name.trim()}
+        onAction={save}
+      />
+      <div className="flex-1 overflow-y-auto px-4 pb-16 pt-2">
+        <div className="mx-auto flex max-w-xl flex-col gap-6">
+          {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-[15px] text-red-600">{error}</p>}
+
+          <div className="grid place-items-center">
+            {isCollection ? <CollectionPicture collection={form} size={112} /> : <BodyCrop muscles={[{ id: '', ...form }]} size={128} />}
+          </div>
+
+          {!muscle && (
+            <Segmented
+              label="What it is"
+              value={isCollection ? 'focus' : 'muscle'}
+              options={[{ value: 'muscle', label: 'Muscle' }, { value: 'focus', label: 'Collection' }]}
+              onChange={(v) => setForm({ ...blank(v === 'focus' ? 'focus' : 'chest'), name: form.name, enabled: form.enabled })}
             />
-          </Field>
-          <Field label="Sort order">
-            <NumberField value={form.sort_order} onChange={(e) => set('sort_order', parseInt(e.target.value || '0', 10))} />
-          </Field>
-        </div>
-        <Field label="Body map ID" hint="Key into the silhouette highlight (e.g. upper-chest). Leave blank for focuses.">
-          <TextField value={form.body_map_id ?? ''} onChange={(e) => set('body_map_id', e.target.value)} />
-        </Field>
-        <Field label="Description">
-          <TextArea value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} />
-        </Field>
-        {isFocus && (
-          <>
-            <Field label="Colour" hint="The sixteen the app's own picker offers. Default paints in the accent colour.">
-              <div className="flex flex-wrap gap-2">
-                <Swatch
-                  color={null}
-                  selected={!form.color_hex}
-                  onClick={() => set('color_hex', null)}
+          )}
+
+          <Section title="Name" note={isCardio ? 'Cardio keeps its name: the app looks for it by name.' : isCollection ? 'A collection is a kind of training, like Mobility or Power.' : null}>
+            <RowGroup>
+              {isCardio ? <Row title={form.name} /> : <TextRow label="Name" value={form.name} placeholder={isCollection ? 'Sprints' : 'Upper Chest'} onChange={(name) => put({ name })} strong />}
+              {!isCollection && (
+                <SelectRow
+                  title="Muscle group"
+                  value={form.group_raw}
+                  options={GROUP_ORDER.map((g) => ({ value: g, label: cap(g) }))}
+                  onChange={(group_raw) => put({ group_raw, body_map_id: spotOf(group_raw) })}
                 />
-                {COLLECTION_COLORS.map((hex) => (
-                  <Swatch
-                    key={hex}
-                    color={hex}
-                    selected={(form.color_hex ?? '').toLowerCase() === hex.toLowerCase()}
-                    onClick={() => set('color_hex', hex)}
-                  />
-                ))}
+              )}
+            </RowGroup>
+          </Section>
+
+          {!isCollection && spots.length > 1 && (
+            <Section title="On the body" note="What lights up in the app's pictures.">
+              <div className="grid grid-cols-2 gap-2">
+                {spots.map((s) => {
+                  const on = samePicture(form.body_map_id, s.id);
+                  return (
+                    <Tile
+                      key={s.id}
+                      picture={<BodyCrop muscles={[{ id: '', ...form, body_map_id: s.id }]} size={44} />}
+                      name={s.label}
+                      on={on}
+                      onPress={() => !on && put({ body_map_id: s.id })}
+                    />
+                  );
+                })}
               </div>
-            </Field>
+            </Section>
+          )}
 
-            <Field
-              label="Icon"
-              hint="SF Symbols can't render here, so each shows an emoji stand-in — the app draws the real symbol."
-            >
-              <SelectField
-                value={form.icon_name ?? ''}
-                onChange={(v) => set('icon_name', v || null)}
-                options={COLLECTION_ICONS.map((i) => ({ value: i.value, label: `${i.emoji}  ${i.label}` }))}
-                placeholder={`— default (${COLLECTION_ICONS.find((i) => i.value === DEFAULT_COLLECTION_ICON)?.label ?? 'Star'}) —`}
-              />
-            </Field>
+          {isCollection && <Look form={form} put={put} />}
 
-            <Field
-              label="Group exercises by"
-              hint="How this collection's page splits its exercises. Muscle suits stretches (a hip opener isn't a version of a shoulder dislocate); variation suits movements that come in versions."
-            >
-              <SelectField
-                value={form.groups_by ?? ''}
-                onChange={(v) => set('groups_by', v || null)}
-                options={[
-                  { value: 'variation', label: 'Variation — by movement or purpose' },
-                  { value: 'muscle', label: 'Muscle — by the muscle they target' },
-                ]}
-                placeholder="— default (variation) —"
-              />
-            </Field>
+          {isCollection && (
+            <Section title="Its exercises">
+              <RowGroup>
+                <SelectRow
+                  title="Grouped by"
+                  value={form.groups_by ?? 'variation'}
+                  options={[{ value: 'variation', label: 'Variation' }, { value: 'muscle', label: 'Muscle' }]}
+                  onChange={(groups_by) => put({ groups_by })}
+                />
+                <SwitchRow
+                  title="Count toward their muscles"
+                  subtitle="Off for work like mobility that doesn't build the muscle. It's only the starting point for new exercises here."
+                  value={form.exercises_train_muscle ?? true}
+                  onChange={(exercises_train_muscle) => put({ exercises_train_muscle })}
+                />
+              </RowGroup>
+            </Section>
+          )}
 
-            <Toggle
-              checked={form.exercises_train_muscle ?? true}
-              onChange={(v) => set('exercises_train_muscle', v)}
-              label="Count toward muscle training (default for exercises filed here)"
+          <Section title="Description" note="Only the old app shows this so far.">
+            <textarea
+              value={form.description ?? ''}
+              onChange={(e) => put({ description: e.target.value || null })}
+              aria-label="Description"
+              placeholder={isCollection ? 'What this kind of training is for' : 'The movement that works it'}
+              className="min-h-[84px] rounded-2xl bg-slate-100 px-4 py-3.5 text-[17px] outline-none placeholder:text-slate-400 focus:ring-[1.5px] focus:ring-accent"
             />
-            <p className="-mt-2 text-xs text-slate-500">
-              On: an exercise here counts toward its muscle's weekly volume and can fill its slots. Off: the muscle
-              only organizes it — a chest stretch involves the chest without building it. Users can change any single
-              exercise afterwards.
-            </p>
-          </>
-        )}
+          </Section>
 
-        <Toggle checked={form.enabled} onChange={(v) => set('enabled', v)} label="Enabled" />
+          <RowGroup>
+            <SwitchRow title="In the app" subtitle="Turn it off and new accounts don't get it. People who have it keep it." value={form.enabled} onChange={(enabled) => put({ enabled })} />
+          </RowGroup>
+
+          {muscle && (
+            <Section title={`Exercises ${filed.length}`}>
+              <ExerciseCards exercises={filed} catalog={catalog} onOpen={(id) => leave(`/exercises/${id}`)} />
+            </Section>
+          )}
+
+          {muscle && <RowGroup><Row title={`Delete ${word}`} destructive chevron={false} onPress={() => !saving && remove()} /></RowGroup>}
+        </div>
       </div>
-      <SaveBar onSave={save} onCancel={() => nav('/exercises')} onDelete={isNew ? undefined : del} saving={saving} error={error} />
     </div>
   );
 }
 
-/// One colour choice. `color: null` is the "no override" swatch — the app
-/// paints those collections in its accent colour.
-function Swatch({ color, selected, onClick }: { color: string | null; selected: boolean; onClick: () => void }) {
+/** A collection's color and icon, the same choices the app offers. */
+function Look({ form, put }: { form: Form; put: (change: Partial<Form>) => void }) {
+  const color = (form.color_hex ?? '#2563EB').toUpperCase();
+  const icon = form.icon_name ?? DEFAULT_COLLECTION_ICON;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={color ?? 'Default (accent)'}
-      style={color ? { backgroundColor: color } : undefined}
-      className={`grid size-8 place-items-center rounded-full border-2 text-[10px] font-bold ${
-        color ? 'text-white' : 'bg-white text-slate-400'
-      } ${selected ? 'border-slate-900' : 'border-transparent'}`}
-    >
-      {color ? (selected ? '✓' : '') : 'A'}
-    </button>
+    <>
+      <Section title="Color">
+        <div role="radiogroup" aria-label="Color" className="grid grid-cols-8 justify-items-center gap-y-3 rounded-[20px] bg-slate-100 p-4">
+          {COLLECTION_COLORS.map((hex) => (
+            <button
+              key={hex}
+              type="button"
+              role="radio"
+              aria-checked={hex === color}
+              aria-label={hex}
+              onClick={() => put({ color_hex: hex })}
+              style={{ backgroundColor: hex }}
+              className={`grid size-9 place-items-center rounded-full text-white ${hex === color ? 'ring-2 ring-ink ring-offset-2 ring-offset-slate-100' : ''}`}
+            >
+              {hex === color && <Icon name="check" size={16} width={3} />}
+            </button>
+          ))}
+        </div>
+      </Section>
+      <Section title="Icon" note={hasArt(form.name) ? 'The app has its own picture for this one, so the icon rarely shows.' : 'The app draws its own version of these.'}>
+        <div role="radiogroup" aria-label="Icon" className="grid grid-cols-8 justify-items-center gap-y-2 rounded-[20px] bg-slate-100 p-3">
+          {COLLECTION_ICONS.map((i) => (
+            <button
+              key={i.value}
+              type="button"
+              role="radio"
+              aria-checked={i.value === icon}
+              aria-label={i.label}
+              title={i.label}
+              onClick={() => put({ icon_name: i.value })}
+              className={`grid size-11 place-items-center rounded-[14px] border-[1.5px] text-xl ${i.value === icon ? 'border-accent bg-selected' : 'border-transparent hover:bg-slate-200'}`}
+            >
+              {i.emoji}
+            </button>
+          ))}
+        </div>
+      </Section>
+    </>
   );
 }

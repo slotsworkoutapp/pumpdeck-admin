@@ -1,125 +1,107 @@
 import { useState } from 'react';
-import { supabase } from '../../lib/supabase';
 import { useModerationReports, type ModerationReport } from '../../lib/content';
+import { supabase } from '../../lib/supabase';
+import { Pill, Segmented } from '../recipes/dayParts';
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+/** How many copyright strikes the Terms allow before the account comes down. */
+const MAX_STRIKES = 3;
 
+/** What people have reported in the app, until each is marked handled. */
 export default function ReportsList() {
-  const { rows, error, loading, reload } = useModerationReports();
-  const [busy, setBusy] = useState<string | null>(null);
+  const { rows, error, reload } = useModerationReports();
+  const [tab, setTab] = useState<'open' | 'handled'>('open');
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  if (error && !rows) return <div className="p-8 text-red-600">Failed to load: {error}</div>;
+  if (!rows) return <div className="p-8 text-slate-400">Loading…</div>;
 
-  if (loading) return <div className="p-8 text-slate-400">Loading…</div>;
-  if (error) return <div className="p-8 text-red-600">Failed to load: {error}</div>;
-  if (!rows) return null;
+  const open = rows.filter((r) => !r.resolved_at);
+  const handled = rows.filter((r) => r.resolved_at);
+  const shown = tab === 'open' ? open : handled;
 
-  async function act(key: string, fn: string, params: Record<string, unknown>, confirmMsg: string) {
-    if (!confirm(confirmMsg)) return;
-    setBusy(key);
+  async function act(fn: string, params: Record<string, unknown>, question?: string) {
+    if (question && !confirm(question)) return;
+    setBusy(true);
     const { error } = await supabase.rpc(fn, params);
-    setBusy(null);
-    if (error) alert(error.message);
-    else reload();
+    setBusy(false);
+    setFailure(error ? `That didn't work: ${error.message}` : null);
+    if (!error) reload();
   }
 
-  // Reported exercise → strip the VIDEO/media everywhere it's been added (the
-  // exercise stays as a placeholder + the owner sees a "video removed" note).
-  // We do NOT delete the exercise itself.
-  const removeMedia = (r: ModerationReport) =>
-    act(r.report_id + ':media', 'mod_remove_media_everywhere', { p_owner: r.exercise_owner_id, p_exercise: r.exercise_id },
-      `Remove the video from this exercise everywhere it's been added? The exercise stays as a placeholder and the owner is notified in-app.`);
-  const addStrike = (r: ModerationReport) =>
-    act(r.report_id + ':strike', 'mod_record_strike', { p_user: r.target_user_id },
-      `Add a copyright strike to @${r.target_username ?? '—'}? They currently have ${r.target_strikes}.`);
-  const takeDown = (r: ModerationReport) =>
-    act(r.report_id + ':down', 'mod_take_down_user', { p_user: r.target_user_id },
-      `Take down @${r.target_username ?? '—'}? Hides their profile and unpublishes ALL their shared exercises.`);
-
   return (
-    <div className="p-6">
-      <div className="mb-1 flex items-start justify-between">
+    <div className="mx-auto flex max-w-3xl flex-col gap-6 p-6 pb-16">
+      <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Moderation</h1>
-          <p className="text-sm text-slate-500">
-            User reports of shared exercises and lifters. Act on valid ones — remove content, add a copyright strike, or take down the account.
-          </p>
+          <h1 className="text-[28px] font-bold leading-9 tracking-tight">Moderation</h1>
+          <p className="text-[15px] text-slate-500">Exercises and people reported in the app. Mark a report handled once you've dealt with it.</p>
         </div>
-        <button onClick={reload} className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200">
-          Refresh
-        </button>
+        <button type="button" onClick={reload} className="h-11 shrink-0 rounded-full border border-slate-200 px-5 text-[15px] font-semibold hover:bg-slate-100">Refresh</button>
       </div>
 
-      {rows.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-400">
-          No open reports. 🎉
-        </div>
-      ) : (
-        <div className="mt-4 space-y-3">
-          {rows.map((r) => (
-            <div key={r.report_id} className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${r.kind === 'user' ? 'bg-slate-200 text-slate-700' : 'bg-accent-tint text-accent-text'}`}>
-                      {r.kind === 'user' ? 'Lifter' : 'Exercise'}
-                    </span>
-                    <span className="font-semibold text-slate-900">{r.reason}</span>
-                    <span className="text-xs text-slate-400">{when(r.created_at)}</span>
-                  </div>
-                  {r.details && <p className="mt-1 text-sm text-slate-600">{r.details}</p>}
-                  <p className="mt-1 text-xs text-slate-500">
-                    Target: <span className="font-semibold text-slate-700">@{r.target_username ?? r.target_user_id?.slice(0, 8) ?? '—'}</span>
-                    {r.target_display_name ? ` (${r.target_display_name})` : ''}
-                    {' · '}
-                    <StrikeBadge count={r.target_strikes} />
-                    {r.reporter_username && <span className="text-slate-400"> · reported by @{r.reporter_username}</span>}
-                  </p>
-                </div>
+      <div className="flex">
+        <Segmented label="Reports" value={tab} onChange={setTab} options={[{ value: 'open', label: `Open ${open.length}` }, { value: 'handled', label: `Handled ${handled.length}` }]} />
+      </div>
 
-                <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  {r.kind === 'exercise' && r.exercise_id && (
-                    <button
-                      disabled={busy === r.report_id + ':media'}
-                      onClick={() => removeMedia(r)}
-                      className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
-                    >
-                      Remove media
-                    </button>
-                  )}
-                  <button
-                    disabled={!r.target_user_id || busy === r.report_id + ':strike'}
-                    onClick={() => addStrike(r)}
-                    className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-900 disabled:opacity-50"
-                  >
-                    + Copyright strike
-                  </button>
-                  <button
-                    disabled={!r.target_user_id || busy === r.report_id + ':down'}
-                    onClick={() => takeDown(r)}
-                    className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                  >
-                    Take down user
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
+      {(failure ?? error) && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-[15px] text-red-600">{failure ?? `Couldn't refresh: ${error}`}</p>}
+
+      {shown.length === 0 ? (
+        <p className="rounded-[20px] bg-slate-100 px-4 py-12 text-center text-[15px] text-slate-500">{tab === 'open' ? 'Nothing to deal with.' : 'Nothing handled yet.'}</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {shown.map((r) => <ReportCard key={r.report_id} report={r} busy={busy} act={act} />)}
         </div>
       )}
 
-      <p className="mt-4 text-xs text-slate-400">
-        Strikes drive the repeat-infringer policy — a user who reaches 3 copyright strikes should be taken down (per your Terms). Removing media
-        strips the video everywhere the exercise was added (leaving a placeholder + a "video removed" note to the owner); taking down a user hides
-        their profile and unpublishes all their shared content.
+      <p className="text-[13px] leading-[18px] text-slate-500">
+        Removing a video takes it off the exercise everywhere it's been added. The exercise stays, and its owner sees a note. Taking someone down hides their profile and everything they've shared. Your Terms say {MAX_STRIKES} copyright strikes means the account comes down.
       </p>
     </div>
   );
 }
 
-function StrikeBadge({ count }: { count: number }) {
-  const danger = count >= 3;
+function ReportCard({ report: r, busy, act }: { report: ModerationReport; busy: boolean; act: (fn: string, params: Record<string, unknown>, question?: string) => void }) {
+  const handle = r.target_username ? `@${r.target_username}` : 'this person';
+  const isExercise = r.kind === 'exercise';
+  const strikes = `${r.target_strikes} strike${r.target_strikes === 1 ? '' : 's'}`;
+  const strikeTone = r.target_strikes >= MAX_STRIKES ? 'bg-red-50 text-red-600' : r.target_strikes > 0 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500';
   return (
-    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${danger ? 'bg-red-100 text-red-700' : count > 0 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
-      {count} strike{count === 1 ? '' : 's'}
-    </span>
+    <article className="flex flex-col gap-3 rounded-[20px] border border-slate-200 bg-white p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-slate-500">{isExercise ? 'Exercise' : 'Person'}</p>
+          <h2 className="break-words text-[17px] font-semibold leading-[23px]">{isExercise ? (r.exercise_name ?? 'Deleted exercise') : handle}</h2>
+          <p className="text-[13px] text-slate-500">
+            {isExercise ? `By ${handle}` : r.target_display_name}
+            {r.reporter_username && `${isExercise || r.target_display_name ? ' · ' : ''}Reported by @${r.reporter_username}`}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <span className="text-[13px] tabular-nums text-slate-500">{when(r.created_at)}</span>
+          <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${strikeTone}`}>{strikes}</span>
+        </div>
+      </div>
+
+      <div className="rounded-2xl bg-slate-100 px-4 py-3 text-[15px] leading-5">
+        <p className="font-semibold">{r.reason}</p>
+        {r.details && <p className="mt-1 whitespace-pre-wrap break-words text-slate-600">{r.details}</p>}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {isExercise && r.exercise_id && (
+          <Pill disabled={busy} onPress={() => act('mod_remove_media_everywhere', { p_owner: r.exercise_owner_id, p_exercise: r.exercise_id }, "Remove this exercise's video everywhere it's been added? The video can't be brought back. The exercise stays, and its owner sees a note.")}>Remove video</Pill>
+        )}
+        <Pill disabled={busy || !r.target_user_id} onPress={() => act('mod_record_strike', { p_user: r.target_user_id }, `Give ${handle} a copyright strike? They have ${r.target_strikes} now.`)}>Add strike</Pill>
+        <Pill danger disabled={busy || !r.target_user_id} onPress={() => act('mod_take_down_user', { p_user: r.target_user_id }, `Take down ${handle}? This hides their profile and everything they've shared.`)}>Take down person</Pill>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => act('mod_resolve_report', { p_report: r.report_id, p_resolved: !r.resolved_at })}
+          className={`ml-auto h-9 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50 ${r.resolved_at ? 'bg-slate-100 hover:bg-slate-200' : 'bg-slate-900 text-white hover:bg-slate-700'}`}
+        >
+          {r.resolved_at ? 'Open again' : 'Mark handled'}
+        </button>
+      </div>
+    </article>
   );
 }

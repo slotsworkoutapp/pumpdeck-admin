@@ -1,0 +1,48 @@
+import type { LockedDay, LockedSlot } from './content';
+import { slotMinutes } from './generate';
+import { REGION_LABEL, type BodyRegion } from './regions';
+
+// The warm-ups and stretches the app adds when someone asks for them (slots-app
+// generator/build.ts, withWarmupsAndStretches; keep the two the same). Each
+// adds about 5 minutes. No exercise is cut for them, but each takes one set off.
+// They're only shown here: a program is saved without them.
+
+export const EXTRA_MINUTES = 5;
+const WARMUPS = 2;
+const STRETCHES = 4;
+const UPPER = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms'];
+
+export interface ExtraSlot { region: BodyRegion; name: string; detail: string }
+
+/** One set off for the warm-up and one for the stretch, while the day runs past
+    the time picked: from the last slot with 3 or more sets, never the day's
+    first (its main lift). A ramp loses its lightest set. */
+export function makeRoom(slots: LockedSlot[], extras: number, minutes: number): LockedSlot[] {
+  const out = [...slots];
+  for (let n = 0; n < extras; n++) {
+    const total = out.reduce((sum, s) => sum + slotMinutes(s.sets, s.rest), 0) + extras * EXTRA_MINUTES;
+    if (total <= minutes) break;
+    let at = out.length - 1;
+    while (at > 0 && out[at].sets < 3) at--;
+    if (at <= 0) break;
+    const s = out[at];
+    const ramp = s.repsPerSet?.slice(1) ?? null;
+    out[at] = { ...s, sets: s.sets - 1, reps: ramp?.[0] ?? s.reps, repsPerSet: ramp };
+  }
+  return out;
+}
+
+/** Upper body ones on an upper day, lower on a leg day, some of each on a day with both. */
+function regionsFor(day: LockedDay, count: number): BodyRegion[] {
+  const groups = new Set(day.slots.map((s) => s.group));
+  const upper = UPPER.some((g) => groups.has(g));
+  const lower = groups.has('legs');
+  const one: BodyRegion = upper ? 'upper' : lower ? 'lower' : 'full';
+  return Array.from({ length: count }, (_, i) => (upper && lower && i >= count / 2 ? 'lower' : one));
+}
+
+export const warmupsFor = (day: LockedDay): ExtraSlot[] =>
+  day.slots.length ? regionsFor(day, WARMUPS).map((region) => ({ region, name: `${REGION_LABEL[region]} warm-up`, detail: '2 × 10 · 30 sec rest' })) : [];
+
+export const stretchesFor = (day: LockedDay): ExtraSlot[] =>
+  day.slots.length ? regionsFor(day, STRETCHES).map((region) => ({ region, name: `${REGION_LABEL[region]} stretch`, detail: '30 sec hold' })) : [];

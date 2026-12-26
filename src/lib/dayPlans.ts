@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { slotMinutes } from './generate';
-import type { Catalog, LockedDay, LockedProgram, LockedSlot } from './content';
+import type { Catalog, LockedSlot } from './content';
 import { GROUP_LABEL } from './coverage';
 
-// Finished days: one kind of day at one length ("Push, 45 minutes"), written
+// Shared days: one kind of day at one length ("Push, 45 minutes"), written
 // once and used by every split that has it (content_day_plans, 0202). Program
-// preview builds programs from the ones marked done.
+// preview and the app (slots-app generator/day-plans.ts) build programs from
+// them, drafts included. `done` = finished, which locks it here.
 
 export const LENGTHS = [30, 45, 60] as const;
 export type Length = (typeof LENGTHS)[number];
@@ -28,7 +29,7 @@ export interface DayPlan {
 
 /** Strength from the muscle numbers, the way the reviewed Full Body days do it:
     the big lifts (2:30 rest or more) go to 6s, the next ones drop 2 reps, both
-    rest 30s longer, and small lifts stay the same. */
+    rest 30s longer, and small lifts stay the same. The app has a copy. */
 export function strengthRule({ reps, rest }: Target): Target {
   if (rest < 120) return { reps, rest };
   const ramp = reps.some((r) => r !== reps[0]);
@@ -72,7 +73,7 @@ export function slotInfo(s: { familyKey: string | null; muscleId: string | null 
   return { name: m?.name ?? 'Missing muscle', group: m?.group_raw ?? null, kind: 'Muscle' };
 }
 
-/** A finished day's slots in the shape the app reads. */
+/** A shared day's slots in the shape the app reads. */
 export function toLockedSlots(slots: DaySlot[], goalKey: string, catalog: Catalog): LockedSlot[] {
   return slots.map((s) => {
     const { reps, rest } = targetFor(s, goalKey);
@@ -119,28 +120,9 @@ export function useDayPlans() {
   return { plans, error, reload };
 }
 
-/** Programs that use this kind of day at this length, as is (`fromDay`). */
-export const programsUsing = (programs: LockedProgram[], dayType: string, minutes: number) =>
-  programs.filter((p) => p.minutes === minutes && p.days.some((d) => d.fromDay && d.dayType === dayType));
-
-/** Save one kind of day, and carry it into the programs already using it. */
-export async function saveDayPlans(changed: DayPlan[], catalog: Catalog): Promise<string | null> {
+/** Save days. Programs that follow them read them live, here and in the app;
+    a reviewed one is frozen, so nothing needs carrying over. */
+export async function saveDayPlans(changed: DayPlan[]): Promise<string | null> {
   const { error } = await supabase.from('content_day_plans').upsert(changed);
-  if (error) return error.message;
-  // Read fresh: a program may have been edited in another tab since.
-  const { data, error: readError } = await supabase.from('content_locked_programs').select('*');
-  if (readError) return `The day is saved, but its programs weren't updated: ${readError.message}`;
-  for (const plan of changed) {
-    for (const p of programsUsing((data ?? []) as LockedProgram[], plan.day_type, plan.minutes)) {
-      const days: LockedDay[] = p.days.map((d) =>
-        d.fromDay && d.dayType === plan.day_type ? { ...d, slots: toLockedSlots(plan.slots, p.goal_key, catalog) } : d,
-      );
-      const { error } = await supabase
-        .from('content_locked_programs')
-        .update({ days })
-        .match({ split_key: p.split_key, minutes: p.minutes, goal_key: p.goal_key });
-      if (error) return `The day is saved, but its programs weren't all updated: ${error.message}. Save again to retry.`;
-    }
-  }
-  return null;
+  return error?.message ?? null;
 }

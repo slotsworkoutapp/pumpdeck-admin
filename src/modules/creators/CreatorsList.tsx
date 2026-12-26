@@ -1,98 +1,88 @@
-import { useNavigate, Link } from 'react-router-dom';
-import { useCreatorPayouts } from '../../lib/content';
+import { Link } from 'react-router-dom';
+import { Icon } from '../../components/appUi';
+import { useCreatorPayouts, type CreatorPayout } from '../../lib/content';
 
-const pct = (r: number) => `${Math.round(r * 100)}%`;
 const money = (n: number) => `$${n.toFixed(2)}`;
 
+/** Everyone with a code, and what each has brought in. */
 export default function CreatorsList() {
-  const { rows, error, loading } = useCreatorPayouts();
-  const nav = useNavigate();
-  if (loading) return <div className="p-8 text-slate-400">Loading…</div>;
+  const { rows, error } = useCreatorPayouts();
   if (error) return <div className="p-8 text-red-600">Failed to load: {error}</div>;
-  if (!rows) return null;
-
-  const totalSignups = rows.reduce((s, r) => s + r.signups, 0);
-  const totalPaid = rows.reduce((s, r) => s + r.paid_conversions, 0);
-  const totalOwed = rows.reduce((s, r) => s + r.est_owed, 0);
+  if (!rows) return <div className="p-8 text-slate-400">Loading…</div>;
+  const sum = (pick: (r: CreatorPayout) => number) => rows.reduce((t, r) => t + pick(r), 0);
 
   return (
-    <div className="p-6">
-      <div className="mb-4 flex items-start justify-between">
+    <div className="@container mx-auto flex max-w-6xl flex-col gap-6 p-6 pb-16">
+      <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Creators & payouts</h1>
-          <p className="text-sm text-slate-500">
-            Influencers, their referral codes, and what each has driven. A code is credited when a new user enters it in onboarding.
-          </p>
+          <h1 className="text-[28px] font-bold leading-9 tracking-tight">Creators</h1>
+          <p className="text-[15px] text-slate-500">Each one has a code. They get credit when someone new types it in while setting up the app.</p>
         </div>
-        <Link to="/creators/new" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:opacity-90">
-          + New creator
+        <Link to="/creators/new" className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-slate-900 px-5 text-[15px] font-semibold text-white hover:bg-slate-700">
+          <Icon name="plus" size={16} width={2.5} /> New creator
         </Link>
       </div>
 
-      {/* Totals */}
-      <div className="mb-4 grid grid-cols-3 gap-3">
-        <Stat label="Signups" value={String(totalSignups)} />
-        <Stat label="Paid conversions" value={String(totalPaid)} />
-        <Stat label="Est. owed" value={money(totalOwed)} accent />
-      </div>
-
       {rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-400">
-          No creators yet. Add one and give them a code to share.
-        </div>
+        <p className="rounded-[20px] bg-slate-100 px-4 py-12 text-center text-[15px] text-slate-500">No creators yet. Add one and give them a code to share.</p>
       ) : (
-        <div className="overflow-auto rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-2 font-semibold">Creator</th>
-                <th className="px-4 py-2 font-semibold">Code</th>
-                <th className="px-4 py-2 font-semibold">Rate</th>
-                <th className="px-4 py-2 text-right font-semibold">Signups</th>
-                <th className="px-4 py-2 text-right font-semibold">Paid</th>
-                <th className="px-4 py-2 text-right font-semibold">Active</th>
-                <th className="px-4 py-2 text-right font-semibold">Est. owed</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map((r) => (
-                <tr key={r.creator_id} className="cursor-pointer hover:bg-slate-50" onClick={() => nav(`/creators/${r.creator_id}`)}>
-                  <td className="px-4 py-2">
-                    <div className="flex items-center gap-2 font-semibold text-slate-900">
-                      {r.name}
-                      {!r.active && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">inactive</span>}
-                    </div>
-                    {r.email && <div className="text-xs text-slate-400">{r.email}</div>}
-                  </td>
-                  <td className="px-4 py-2">
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">{r.code}</span>
-                  </td>
-                  <td className="px-4 py-2 tabular-nums text-slate-600">{pct(r.payout_rate)}</td>
-                  <td className="px-4 py-2 text-right tabular-nums text-slate-600">{r.signups}</td>
-                  <td className="px-4 py-2 text-right tabular-nums font-semibold text-slate-900">{r.paid_conversions}</td>
-                  <td className="px-4 py-2 text-right tabular-nums text-slate-600">{r.active_subs}</td>
-                  <td className="px-4 py-2 text-right tabular-nums font-semibold text-emerald-700">{money(r.est_owed)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+        <>
+          <section className="flex flex-col gap-2">
+            <div className="grid grid-cols-3 rounded-[20px] bg-slate-100 py-4">
+              <Total label="Signups" value={String(sum((r) => r.signups))} />
+              <Total label="Have paid" value={String(sum((r) => r.paid_conversions))} />
+              <Total label="Owed, about" value={money(sum((r) => r.est_owed))} />
+            </div>
+            <p className="text-[13px] leading-[18px] text-slate-500">
+              Owed is a guide, not an invoice: one billing period for each person who has paid, at today's prices, after Apple's 15%, times the creator's share.
+            </p>
+          </section>
 
-      <p className="mt-3 text-xs text-slate-400">
-        <strong>Est. owed</strong> is an estimate: one billing period per paying subscriber, priced from the current product list, netted at the
-        Small Business (15% commission) rate, times each creator's payout rate. Use it as a guide for cutting checks, not an invoice — exact
-        lifetime revenue needs per-transaction data.
-      </p>
+          <div className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
+            {rows.map((r) => <CreatorCard key={r.creator_id} row={r} />)}
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
-function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+function Total({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-      <div className="text-xs font-semibold uppercase text-slate-500">{label}</div>
-      <div className={`mt-1 text-2xl font-bold tabular-nums ${accent ? 'text-emerald-700' : 'text-slate-900'}`}>{value}</div>
+    <div className="border-l border-slate-300/60 px-4 first:border-l-0">
+      <span className="block text-[22px] font-bold leading-7 tabular-nums">{value}</span>
+      <span className="block text-[13px] text-slate-500">{label}</span>
     </div>
+  );
+}
+
+function CreatorCard({ row: r }: { row: CreatorPayout }) {
+  const numbers = [
+    ['Signups', r.signups],
+    ['Have paid', r.paid_conversions],
+    ['Subscribed now', r.active_subs],
+  ];
+  return (
+    <Link to={`/creators/${r.creator_id}`} className="flex flex-col gap-3 rounded-[20px] border border-slate-200 bg-white p-4 hover:border-accent">
+      <span className="flex items-start justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block truncate text-[17px] font-semibold leading-[23px]">{r.name}</span>
+          <span className="block truncate text-[13px] text-slate-500">{r.email ?? 'No email'}</span>
+        </span>
+        <span className={`shrink-0 rounded-full px-3 py-1 font-mono text-[13px] font-semibold ${r.active ? 'bg-accent-tint text-accent-text' : 'bg-slate-100 text-slate-500'}`}>{r.code}</span>
+      </span>
+      <span className="grid grid-cols-3 gap-2">
+        {numbers.map(([label, n]) => (
+          <span key={label} className="flex flex-col rounded-[14px] bg-slate-100 px-3 py-2">
+            <span className="text-[17px] font-semibold tabular-nums">{n}</span>
+            <span className="text-[13px] leading-4 text-slate-500">{label}</span>
+          </span>
+        ))}
+      </span>
+      <span className="flex items-center justify-between text-[15px]">
+        <span className="text-slate-500">{Number((r.payout_rate * 100).toFixed(1))}% share{r.active ? '' : ' · Not active'}</span>
+        <span className="font-semibold tabular-nums">{money(r.est_owed)} owed</span>
+      </span>
+    </Link>
   );
 }

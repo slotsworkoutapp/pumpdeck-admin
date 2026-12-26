@@ -34,7 +34,7 @@ export default function DaysList() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-[28px] font-bold leading-9 tracking-tight">Days</h1>
-          <p className="text-[15px] text-slate-500">Finish a day once, and every split that has it uses it.</p>
+          <p className="text-[15px] text-slate-500">Every split that has a day uses it, live in the app. Finishing one locks it.</p>
         </div>
         <Link to="/recipes/new" className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-slate-900 px-5 text-[15px] font-semibold text-white hover:bg-slate-700">
           <Icon name="plus" size={16} width={2.5} /> New day

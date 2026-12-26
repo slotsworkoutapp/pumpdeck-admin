@@ -1,113 +1,115 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { Row, RowGroup, Section, SheetBar, SwitchRow, TextRow } from '../../components/appUi';
+import { useCreators, type Creator } from '../../lib/content';
 import { supabase } from '../../lib/supabase';
-import { useCreators } from '../../lib/content';
-import { Field, TextField, NumberField, TextArea, Toggle, SaveBar } from '../../components/ui';
+import { Stepper } from '../recipes/dayParts';
 
-// Codes are compared uppercased with no spaces (matches the app's onboarding
-// normalization), so normalize on the way in too.
+// Codes are compared uppercased with no spaces (as the app does when someone
+// types one), so they're kept that way from the start.
 const normalizeCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 export default function CreatorEditor() {
   const { id } = useParams();
-  // The "new" route has no `:id` param, so `id` is undefined there — treat a
-  // missing id as new too, else "create" silently hits the update path.
-  const isNew = !id || id === 'new';
-  const nav = useNavigate();
-  const { creators, loading } = useCreators();
+  const { creators, error } = useCreators();
+  if (error) return <div className="p-8 text-red-600">Failed to load: {error}</div>;
+  if (!creators) return <div className="p-8 text-slate-400">Loading…</div>;
+  // The "new" route has no `:id`.
+  const creator = id ? creators.find((c) => c.id === id) : null;
+  if (creator === undefined) return <div className="p-8 text-slate-500">This creator doesn't exist any more.</div>;
+  return <Editor key={id ?? 'new'} creator={creator} />;
+}
 
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [email, setEmail] = useState('');
-  const [ratePct, setRatePct] = useState(30); // shown as a percent; stored as 0..1
-  const [active, setActive] = useState(true);
-  const [notes, setNotes] = useState('');
+function Editor({ creator }: { creator: Creator | null }) {
+  const nav = useNavigate();
+  const [start] = useState(() => ({
+    name: creator?.name ?? '',
+    code: creator?.code ?? '',
+    email: creator?.email ?? '',
+    share: creator ? Math.round(creator.payout_rate * 100) : 30,
+    active: creator?.active ?? true,
+    notes: creator?.notes ?? '',
+  }));
+  const [form, setForm] = useState(start);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (isNew || !creators) return;
-    const c = creators.find((x) => x.id === id);
-    if (c) {
-      setName(c.name);
-      setCode(c.code);
-      setEmail(c.email ?? '');
-      setRatePct(Math.round(c.payout_rate * 100));
-      setActive(c.active);
-      setNotes(c.notes ?? '');
-    }
-  }, [creators, id, isNew]);
+  const put = (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change }));
+  const changed = JSON.stringify(form) !== JSON.stringify(start);
+  const ready = !!form.name.trim() && !!form.code;
 
   async function save() {
-    setError(null);
-    const cleanCode = normalizeCode(code);
-    if (!name.trim()) return setError('Name is required.');
-    if (!cleanCode) return setError('Code is required (letters and numbers only).');
-    if (ratePct < 0 || ratePct > 100) return setError('Payout rate must be between 0 and 100%.');
-
     const fields = {
-      name: name.trim(),
-      code: cleanCode,
-      email: email.trim() || null,
-      payout_rate: ratePct / 100,
-      active,
-      notes: notes.trim() || null,
+      name: form.name.trim(),
+      code: form.code,
+      email: form.email.trim() || null,
+      // Left as it was unless changed, so a rate like 12.5% isn't rounded.
+      payout_rate: creator && form.share === start.share ? creator.payout_rate : form.share / 100,
+      active: form.active,
+      notes: form.notes.trim() || null,
     };
-
     setSaving(true);
-    let error;
-    if (isNew) {
-      ({ error } = await supabase.from('creators').insert(fields));
-    } else {
-      ({ error } = await supabase.from('creators').update(fields).eq('id', id));
-    }
+    const { error } = creator ? await supabase.from('creators').update(fields).eq('id', creator.id) : await supabase.from('creators').insert(fields);
     setSaving(false);
-    if (error) {
-      // Surface the case-insensitive unique-code violation in plain language.
-      setError(/creators_code_unique|duplicate key/i.test(error.message) ? `Code "${cleanCode}" is already taken by another creator.` : error.message);
-    } else {
-      nav('/creators');
-    }
+    if (!error) nav('/creators');
+    else setError(/creators_code_unique|duplicate key/i.test(error.message) ? `Another creator already has the code ${form.code}.` : `Couldn't save: ${error.message}`);
   }
 
-  async function del() {
-    if (!confirm(`Delete creator "${name}"? Their code will no longer be credited. Existing referral_source values on users are unaffected.`)) return;
+  async function remove() {
+    if (!creator || !confirm(`Delete ${creator.name}? Their numbers go from this page too. To end the deal but keep what they've earned, turn off Active instead.`)) return;
     setSaving(true);
-    const { error } = await supabase.from('creators').delete().eq('id', id);
+    const { error } = await supabase.from('creators').delete().eq('id', creator.id);
     setSaving(false);
-    if (error) setError(error.message);
+    if (error) setError(`Couldn't delete: ${error.message}`);
     else nav('/creators');
   }
 
-  if (loading) return <div className="p-8 text-slate-400">Loading…</div>;
-
   return (
-    <div className="mx-auto max-w-xl p-6">
-      <h1 className="mb-6 text-2xl font-bold text-slate-900">{isNew ? 'New creator' : name || 'Edit creator'}</h1>
-      <div className="space-y-4">
-        <Field label="Name">
-          <TextField value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Alex Trainer" />
-        </Field>
-        <Field label="Referral code" hint="What users type in onboarding. Letters/numbers only; auto-uppercased.">
-          <TextField
-            value={code}
-            onChange={(e) => setCode(normalizeCode(e.target.value))}
-            placeholder="ALEX"
-            className="font-mono"
-          />
-        </Field>
-        <Field label="Email" hint="For payouts / contact (optional).">
-          <TextField type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="alex@example.com" />
-        </Field>
-        <Field label="Payout rate (%)" hint="Share of net revenue this creator earns per referred subscriber. Some creators can get a higher rate.">
-          <NumberField value={ratePct} min={0} max={100} onChange={(e) => setRatePct(parseInt(e.target.value || '0', 10))} />
-        </Field>
-        <Field label="Notes">
-          <TextArea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Deal terms, channel, anything worth remembering." />
-        </Field>
-        <Toggle checked={active} onChange={setActive} label="Active" />
+    <div className="flex h-full flex-col">
+      <SheetBar
+        title={creator?.name ?? 'New creator'}
+        closeIcon="back"
+        onClose={() => (!changed || confirm('Discard changes?')) && nav('/creators')}
+        actionLabel={saving ? 'Saving…' : 'Save'}
+        actionDisabled={saving || !changed || !ready}
+        onAction={save}
+      />
+      <div className="flex-1 overflow-y-auto px-4 pb-16 pt-2">
+        <div className="mx-auto flex max-w-xl flex-col gap-6">
+          {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-[15px] text-red-600">{error}</p>}
+
+          <Section title="Who they are" note="Their email is for payouts and getting in touch. It's optional.">
+            <RowGroup>
+              <TextRow label="Name" value={form.name} placeholder="Name" onChange={(name) => put({ name })} strong />
+              <TextRow label="Email" type="email" value={form.email} placeholder="Email" onChange={(email) => put({ email })} />
+            </RowGroup>
+          </Section>
+
+          <Section title="Code" note="What people type in while setting up the app. Letters and numbers only.">
+            <RowGroup>
+              <TextRow label="Code" value={form.code} placeholder="ALEX" onChange={(code) => put({ code: normalizeCode(code) })} strong />
+              <SwitchRow title="Active" subtitle="Turn it off and new signups stop earning them credit. Everyone from before still counts." value={form.active} onChange={(active) => put({ active })} />
+            </RowGroup>
+          </Section>
+
+          <Section title="Pay" note="After Apple's cut, for each person who subscribes with their code.">
+            <RowGroup>
+              <Row title="Their share" trailing={<span className="flex items-center gap-2 text-[17px] text-slate-500"><Stepper label="percent" value={form.share} min={0} max={100} step={5} onChange={(share) => put({ share })} />%</span>} />
+            </RowGroup>
+          </Section>
+
+          <Section title="Notes">
+            <textarea
+              value={form.notes}
+              onChange={(e) => put({ notes: e.target.value })}
+              placeholder="The deal, their channel, anything worth remembering"
+              aria-label="Notes"
+              className="min-h-[100px] rounded-2xl bg-slate-100 px-4 py-3.5 text-[17px] outline-none placeholder:text-slate-400 focus:ring-[1.5px] focus:ring-accent"
+            />
+          </Section>
+
+          {creator && <RowGroup><Row title="Delete creator" destructive chevron={false} onPress={() => !saving && remove()} /></RowGroup>}
+        </div>
       </div>
-      <SaveBar onSave={save} onCancel={() => nav('/creators')} onDelete={isNew ? undefined : del} saving={saving} error={error} />
     </div>
   );
 }

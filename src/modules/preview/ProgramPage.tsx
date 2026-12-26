@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Icon, Row, RowGroup, Section, SheetBar, SidePanel } from '../../components/appUi';
+import { Icon, Row, RowGroup, Section, SheetBar, SidePanel, SwitchRow } from '../../components/appUi';
+import { BodyCrop } from '../../components/BodyCrop';
 import { unlockProgram, type Catalog, type ContentSplit, type LockedDay } from '../../lib/content';
 import { COVERAGE_GROUPS, coverageStatus, GROUP_LABEL, groupTarget, perGroupSets } from '../../lib/coverage';
 import { dayMinutes, fromLockedSlots, isTooLong, slotInfo, type DaySlot } from '../../lib/dayPlans';
 import type { GenDay } from '../../lib/generate';
+import { REGION_GROUPS } from '../../lib/regions';
+import { EXTRA_MINUTES, makeRoom, stretchesFor, warmupsFor, type ExtraSlot } from '../../lib/warmups';
 import { Pill, SlotEditor, SlotLine, SlotPicture } from '../recipes/dayParts';
 import SlotPicker, { type Pick } from '../recipes/SlotPicker';
 import { byWeekday, WEEKDAY_NAME } from '../splits/week';
@@ -14,6 +17,23 @@ import { ScenarioGrid } from './ScenarioGrid';
 type Spot = { weekday: number; index: number };
 /** Changes not saved yet, over the program they were made on. */
 type Edits = Record<string, { base: string; days: LockedDay[] }>;
+
+type Extras = { warmup: boolean; stretch: boolean };
+
+const extraCount = (x: Extras) => Number(x.warmup) + Number(x.stretch);
+
+/** What someone may have asked for on top. Kept, so it holds while you go through programs. */
+function useExtras() {
+  const [extras, setExtras] = useState<Extras>(() => {
+    try {
+      return { warmup: false, stretch: false, ...(JSON.parse(localStorage.getItem('pd_preview_extras') ?? '{}') as Partial<Extras>) };
+    } catch {
+      return { warmup: false, stretch: false };
+    }
+  });
+  useEffect(() => localStorage.setItem('pd_preview_extras', JSON.stringify(extras)), [extras]);
+  return [extras, setExtras] as const;
+}
 
 /** One program: a split at one length for one goal. */
 export default function ProgramPage() {
@@ -48,7 +68,7 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
   /** The edited version, unless what's saved has moved on since (or caught up). */
   const editOf = (s: Scenario) => {
     const edit = edits[s.id];
-    if (!edit) return null;
+    if (!edit || data.reviewed[s.id]) return null;
     const now = signature(data.programOf(s));
     return edit.base === now && signature(edit.days) !== now ? edit.days : null;
   };
@@ -56,8 +76,10 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
   const changed = scenarios.filter((s) => editOf(s));
   const days = [...daysOf(scenario)].sort(byWeekday);
   const status = data.statusOf(scenario);
+  /** Frozen: nothing changes it until it's unlocked. */
   const isReviewed = status === 'reviewed';
 
+  const [extras, setExtras] = useExtras();
   const [open, setOpen] = useState<Spot | null>(null);
   const [picking, setPicking] = useState<{ weekday: number; index: number | null } | null>(null);
   const [drag, setDrag] = useState<Spot | null>(null);
@@ -72,16 +94,23 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
   }, [scenario.id]);
 
   /** Change some days. What's in a day and how many sets is the same for every
-      goal, so `everyGoal` makes the change there too; reps and rest are each goal's own. */
+      goal, so `everyGoal` makes the change there too; reps and rest are each goal's own.
+      A reviewed program is frozen, so the change skips it. */
   function change(weekdays: number[], everyGoal: boolean, edit: (week: Week) => Week) {
     const like = weekOf(daysOf(scenario), weekdays);
     const next = { ...edits };
     for (const s of scenarios) {
       const here = s.id === scenario.id;
-      if (!here && !(everyGoal && s.minutes === minutes)) continue;
+      if (data.reviewed[s.id] || (!here && !(everyGoal && s.minutes === minutes))) continue;
       const before = daysOf(s);
       const week = here ? like : alignWeek(like, weekOf(before, weekdays), s.goal.goal_key);
-      next[s.id] = { base: signature(data.programOf(s)), days: withWeek(before, edit(week), catalog) };
+      const saved = data.programOf(s);
+      // A day changed back to how it was is no longer changed.
+      const edited = withWeek(before, edit(week), catalog).map((d) => {
+        const was = saved.find((x) => x.weekday === d.weekday);
+        return was && signature([{ ...d, fromDay: was.fromDay }]) === signature([was]) ? was : d;
+      });
+      next[s.id] = { base: signature(saved), days: edited };
     }
     setEdits(next);
   }
@@ -114,6 +143,13 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
   /** Saves every change on the page; `review` also ticks or unticks this program. */
   async function save(review?: boolean) {
     setSaving(true);
+    // Unlocking one with no days of its own lets it follow the shared days again.
+    if (review === false && days.every((d) => d.fromDay)) {
+      const { error } = await unlockProgram(split.key, minutes, goal.goal_key);
+      setError(error ? `Couldn't unlock: ${error.message}` : null);
+      setSaving(false);
+      return data.reload();
+    }
     const list = scenarios.filter((s) => changed.includes(s) || (review !== undefined && s.id === scenario.id));
     setError(await savePrograms(list.map((s) => ({
       scenario: s,
@@ -135,7 +171,6 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
   }
 
   const picked = picking && picking.index !== null ? fromLockedSlots(days.find((d) => d.weekday === picking.weekday)!.slots)[picking.index] : null;
-  const liveChanges = changed.filter((s) => data.reviewed[s.id]).length;
 
   return (
     <div className="flex h-full flex-col">
@@ -150,11 +185,6 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
       <div className="@container flex-1 overflow-y-auto px-6 pb-16 pt-2">
         <div className="mx-auto flex max-w-6xl flex-col gap-7">
           {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-[15px] text-red-600">{error}</p>}
-          {liveChanges > 0 && (
-            <p className="rounded-2xl bg-amber-50 px-4 py-3 text-[15px] text-amber-800">
-              {liveChanges === 1 ? 'You changed a reviewed program' : `You changed ${liveChanges} reviewed programs`}. Saving updates what people get in the app.
-            </p>
-          )}
 
           <div className="mx-auto flex w-full max-w-xl flex-col gap-3">
             <ScenarioGrid scenarios={scenarios} statusOf={(s) => (editOf(s) ? 'unsaved' : data.statusOf(s))} activeId={scenario.id} />
@@ -166,19 +196,32 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
               className={`flex h-12 items-center justify-center gap-2 rounded-2xl text-[17px] font-semibold disabled:opacity-50 ${isReviewed ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-900 text-white hover:bg-slate-700'}`}
             >
               {isReviewed && <Icon name="check" size={16} width={3} />}
-              {isReviewed ? 'Reviewed' : 'Mark reviewed'}
+              {isReviewed ? 'Reviewed · Unlock to change' : 'Mark reviewed'}
             </button>
+            <p className="text-center text-[13px] leading-[18px] text-slate-500">
+              {isReviewed ? 'Locked. It stays like this in the app, even if its days change.' : 'Live in the app now. Mark it reviewed and it stays like this, even if its days change.'}
+            </p>
           </div>
 
-          <WeeklySets days={days} catalog={catalog} onGroup={setGroup} />
+          <Section title="If someone asks for them" note="Each takes one set off a later exercise if the day would run past its time, and no exercise is cut. Only for looking: the program is saved without them.">
+            <div className="grid gap-2 @2xl:grid-cols-2">
+              <RowGroup><SwitchRow title="Warm-up" subtitle={`Adds about ${EXTRA_MINUTES} minutes at the start`} value={extras.warmup} onChange={(warmup) => setExtras((x) => ({ ...x, warmup }))} /></RowGroup>
+              <RowGroup><SwitchRow title="Stretch" subtitle={`Adds about ${EXTRA_MINUTES} minutes at the end`} value={extras.stretch} onChange={(stretch) => setExtras((x) => ({ ...x, stretch }))} /></RowGroup>
+            </div>
+          </Section>
 
-          <Section title="Week" note="Drag a slot to move it, even to another day. Slots and sets change for both goals; reps and rest only for this one.">
+          <WeeklySets days={days.map((d) => ({ ...d, slots: makeRoom(d.slots, extraCount(extras), minutes) }))} catalog={catalog} onGroup={setGroup} />
+
+          <Section title="Week" note={isReviewed ? null : 'Drag a slot to move it, even to another day. Slots and sets change for both goals, unless the other is reviewed; reps and rest only for this one.'}>
             <div className="grid items-start gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3">
               {days.map((d) => (
                 <DayColumn
                   key={d.weekday}
                   day={d}
                   minutes={minutes}
+                  extras={extras}
+                  locked={isReviewed}
+                  finished={data.isFinished(d.dayType, minutes)}
                   saved={data.hasSaved(scenario.id)}
                   recipeId={data.recipes.find((r) => r.day_type === d.dayType)?.id}
                   otherDays={days.filter((x) => x.weekday !== d.weekday)}
@@ -298,10 +341,35 @@ function GroupPanel({ group, days, catalog, onClose }: { group: string; days: Lo
   );
 }
 
-function DayColumn({ day, minutes, saved, recipeId, otherDays, catalog, open, drag, onOpen, onSlots, onPick, onMove, onDrag, onDrop }: {
+/** Warm-ups or stretches the app would add. They only show. */
+function ExtraRows({ label, slots, catalog }: { label: string; slots: ExtraSlot[]; catalog: Catalog }) {
+  return (
+    <ul aria-label={label} className="bg-selected">
+      {slots.map((s, i) => (
+        <li key={i} className="relative flex min-h-[60px] items-center gap-3 px-4 py-2">
+          <span className="absolute left-[68px] right-0 top-0 h-px bg-slate-200" />
+          <span className="block size-10 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <BodyCrop muscles={catalog.muscles.filter((m) => REGION_GROUPS[s.region].includes(m.group_raw))} side="front" size={38} />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold leading-5">{s.name}</span>
+            <span className="block text-[13px] tabular-nums leading-[18px] text-slate-500">{s.detail}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DayColumn({ day, minutes, extras, locked, finished, saved, recipeId, otherDays, catalog, open, drag, onOpen, onSlots, onPick, onMove, onDrag, onDrop }: {
   day: LockedDay;
   minutes: number;
-  /** The program has a saved copy, so a day that isn't a finished one is this split's own. */
+  extras: Extras;
+  /** The program is reviewed, so its slots only show. */
+  locked: boolean;
+  /** The shared day it follows is marked finished, not still a draft. */
+  finished: boolean;
+  /** The program has a saved copy, so a day that doesn't follow a shared one is this split's own. */
   saved: boolean;
   recipeId?: string;
   otherDays: LockedDay[];
@@ -316,10 +384,13 @@ function DayColumn({ day, minutes, saved, recipeId, otherDays, catalog, open, dr
   onDrop: (at: number) => void;
 }) {
   const slots = fromLockedSlots(day.slots);
-  const est = dayMinutes(slots, '');
+  /** As someone with a warm-up or stretch gets them. Changes are still made to the real ones. */
+  const shown = fromLockedSlots(makeRoom(day.slots, extraCount(extras), minutes));
+  const est = dayMinutes(shown, '');
   const over = isTooLong(est, minutes);
-  const sets = slots.reduce((n, s) => n + s.reps.length, 0);
-  const source = day.fromDay ? 'Finished day' : saved || day.fromDay === false ? 'Only in this split' : 'From the old recipe';
+  const added = slots.length ? extraCount(extras) * EXTRA_MINUTES : 0;
+  const sets = shown.reduce((n, s) => n + s.reps.length, 0);
+  const source = locked && day.fromDay ? 'Open day' : day.fromDay ? (finished ? 'Finished day' : 'Draft day') : saved || day.fromDay === false ? 'Only in this split' : 'From the old recipe';
   const [dropAt, setOver] = useState<number | null>(null);
   const at = drag ? dropAt : null;
 
@@ -332,7 +403,7 @@ function DayColumn({ day, minutes, saved, recipeId, otherDays, catalog, open, dr
             <h3 className="truncate text-xl font-bold leading-6">{day.dayName}</h3>
           </span>
           {recipeId ? (
-            <Link to={`/recipes/${recipeId}`} title="Open this day" className={`flex shrink-0 items-center gap-1 text-[13px] font-semibold hover:underline ${day.fromDay ? 'text-emerald-600' : 'text-slate-500'}`}>
+            <Link to={`/recipes/${recipeId}`} title="Open this day" className={`flex shrink-0 items-center gap-1 text-[13px] font-semibold hover:underline ${!locked && day.fromDay && finished ? 'text-emerald-600' : 'text-slate-500'}`}>
               {source} <Icon name="next" size={10} width={3} />
             </Link>
           ) : (
@@ -340,13 +411,14 @@ function DayColumn({ day, minutes, saved, recipeId, otherDays, catalog, open, dr
           )}
         </div>
         <span className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-          <span className={`block h-full rounded-full ${over ? 'bg-amber-500' : 'bg-accent'}`} style={{ width: `${Math.min(100, (est / minutes) * 100)}%` }} />
+          <span className={`block h-full rounded-full ${over ? 'bg-amber-500' : 'bg-accent'}`} style={{ width: `${Math.min(100, ((est + added) / (minutes + added)) * 100)}%` }} />
         </span>
         <p className={`text-[13px] tabular-nums ${over ? 'font-semibold text-amber-700' : 'text-slate-500'}`}>
-          About {est} min{over ? `, ${est - minutes} over` : ''} · {sets} sets
+          About {est + added} min{over ? `, ${est - minutes} over` : ''} · {sets} sets
         </p>
       </div>
 
+      {extras.warmup && <ExtraRows label="Warm-up" slots={warmupsFor(day)} catalog={catalog} />}
       <ul
         onDragOver={(e) => {
           if (!drag) return;
@@ -364,7 +436,7 @@ function DayColumn({ day, minutes, saved, recipeId, otherDays, catalog, open, dr
         {slots.map((s, i) => (
           <li
             key={i}
-            draggable={open !== i}
+            draggable={!locked && open !== i}
             onDragStart={(e) => {
               e.dataTransfer.setData('text/plain', '');
               onDrag(i);
@@ -382,7 +454,14 @@ function DayColumn({ day, minutes, saved, recipeId, otherDays, catalog, open, dr
               <span className={`pointer-events-none absolute inset-x-3 z-10 h-[3px] rounded-full bg-accent ${at === i ? '-top-px' : '-bottom-px'}`} />
             )}
             {/* These numbers are already this goal's own, so no goal is passed on. */}
-            <SlotLine slot={s} goalKey="" catalog={catalog} open={open === i} onPress={() => onOpen(open === i ? null : i)} />
+            <SlotLine
+              slot={open === i ? s : shown[i]}
+              goalKey=""
+              catalog={catalog}
+              open={open === i}
+              note={open !== i && shown[i].reps.length < s.reps.length ? `was ${s.reps.length} sets` : null}
+              onPress={locked ? undefined : () => onOpen(open === i ? null : i)}
+            />
             {open === i && (
               <SlotEditor
                 slot={s}
@@ -406,7 +485,8 @@ function DayColumn({ day, minutes, saved, recipeId, otherDays, catalog, open, dr
         ))}
       </ul>
 
-      <div className="p-4 pt-2">
+      {extras.stretch && <ExtraRows label="Stretch" slots={stretchesFor(day)} catalog={catalog} />}
+      <div className={locked ? 'hidden' : 'p-4 pt-2'}>
         <button type="button" onClick={() => onPick(null)} className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent-tint text-[15px] font-semibold text-accent-text hover:bg-accent/40">
           <Icon name="plus" size={14} width={3} /> Add slot
         </button>
