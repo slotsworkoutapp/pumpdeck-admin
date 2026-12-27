@@ -1,10 +1,12 @@
-import type { LockedDay, LockedSlot } from './content';
+import type { Catalog, LockedDay, LockedSlot } from './content';
+import type { DaySlot } from './dayPlans';
 import { slotMinutes } from './generate';
 import { REGION_LABEL, type BodyRegion } from './regions';
 
-// The warm-ups and stretches the app adds when someone asks for them (slots-app
-// generator/build.ts, withWarmupsAndStretches; keep the two the same). Each
-// adds about 5 minutes. No exercise is cut for them, but each takes one set off.
+// The warm-ups, stretches and plyometrics the app adds when someone asks for them
+// (slots-app generator/build.ts, withExtras; keep the two the same). A warm-up
+// or stretch adds about 5 minutes, plyometrics about 6. No exercise is cut for them,
+// but each takes one set off.
 // They're only shown here: a program is saved without them.
 
 export const EXTRA_MINUTES = 5;
@@ -14,7 +16,7 @@ const UPPER = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms'];
 
 export interface ExtraSlot { region: BodyRegion; name: string; detail: string }
 
-/** One set off for the warm-up and one for the stretch, while the day runs past
+/** One set off for each extra (warm-up, stretch, plyometrics) while the day runs past
     the time picked: from the last slot with 3 or more sets, never the day's
     first (its main lift). A ramp loses its lightest set. */
 export function makeRoom(slots: LockedSlot[], extras: number, minutes: number): LockedSlot[] {
@@ -46,3 +48,13 @@ export const warmupsFor = (day: LockedDay): ExtraSlot[] =>
 
 export const stretchesFor = (day: LockedDay): ExtraSlot[] =>
   day.slots.length ? regionsFor(day, STRETCHES).map((region) => ({ region, name: `${REGION_LABEL[region]} stretch`, detail: '30 sec hold' })) : [];
+
+/** Training for athleticism: every day with a legs slot opens, after any
+    warm-ups, with a slot for the Plyometrics collection, and the person picks
+    which one. 3 × 5 whatever the goal, so each rep is fresh and fast. */
+export function plyoSlot(catalog: Catalog): DaySlot | null {
+  const collection = catalog.muscles.find((m) => m.group_raw === 'focus' && m.enabled !== false && m.name.trim().toLowerCase() === 'plyometrics');
+  return collection ? { familyKey: null, muscleId: collection.id, reps: [5, 5, 5], rest: 90, strength: null } : null;
+}
+
+export const trainsLegs = (day: LockedDay) => day.slots.some((s) => s.group === 'legs');

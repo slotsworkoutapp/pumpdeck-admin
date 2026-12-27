@@ -7,7 +7,9 @@ import { COVERAGE_GROUPS, coverageStatus, GROUP_LABEL, groupTarget, perGroupSets
 import { dayMinutes, fromLockedSlots, isStrength, isTooLong, slotInfo, type DaySlot } from '../../lib/dayPlans';
 import type { GenDay } from '../../lib/generate';
 import { REGION_GROUPS } from '../../lib/regions';
-import { EXTRA_MINUTES, makeRoom, stretchesFor, warmupsFor, type ExtraSlot } from '../../lib/warmups';
+import { EXTRA_MINUTES, makeRoom, plyoSlot, stretchesFor, trainsLegs, warmupsFor, type ExtraSlot } from '../../lib/warmups';
+import { formatRest } from '../exercises/editor/RestPicker';
+import { CollectionPicture } from '../exercises/pictures';
 import { Pill, SlotEditor, SlotLine, SlotPicture } from '../recipes/dayParts';
 import SlotPicker, { type Pick } from '../recipes/SlotPicker';
 import { byWeekday, WEEKDAY_NAME } from '../splits/week';
@@ -18,17 +20,19 @@ type Spot = { weekday: number; index: number };
 /** Changes not saved yet, over the program they were made on. */
 type Edits = Record<string, { base: string; days: LockedDay[] }>;
 
-type Extras = { warmup: boolean; stretch: boolean };
+type Extras = { warmup: boolean; stretch: boolean; athletic: boolean };
+const NO_EXTRAS: Extras = { warmup: false, stretch: false, athletic: false };
 
+/** Warm-up and stretch; plyometrics are only on leg days, so they're counted per day. */
 const extraCount = (x: Extras) => Number(x.warmup) + Number(x.stretch);
 
 /** What someone may have asked for on top. Kept, so it holds while you go through programs. */
 function useExtras() {
   const [extras, setExtras] = useState<Extras>(() => {
     try {
-      return { warmup: false, stretch: false, ...(JSON.parse(localStorage.getItem('pd_preview_extras') ?? '{}') as Partial<Extras>) };
+      return { ...NO_EXTRAS, ...(JSON.parse(localStorage.getItem('pd_preview_extras') ?? '{}') as Partial<Extras>) };
     } catch {
-      return { warmup: false, stretch: false };
+      return NO_EXTRAS;
     }
   });
   useEffect(() => localStorage.setItem('pd_preview_extras', JSON.stringify(extras)), [extras]);
@@ -80,6 +84,7 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
   const isReviewed = status === 'reviewed';
 
   const [extras, setExtras] = useExtras();
+  const plyo = extras.athletic ? plyoSlot(catalog) : null;
   const [open, setOpen] = useState<Spot | null>(null);
   const [picking, setPicking] = useState<{ weekday: number; index: number | null } | null>(null);
   const [drag, setDrag] = useState<Spot | null>(null);
@@ -208,10 +213,11 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
             <div className="grid gap-2 @2xl:grid-cols-2">
               <RowGroup><SwitchRow title="Warm-up" subtitle={`Adds about ${EXTRA_MINUTES} minutes at the start`} value={extras.warmup} onChange={(warmup) => setExtras((x) => ({ ...x, warmup }))} /></RowGroup>
               <RowGroup><SwitchRow title="Stretch" subtitle={`Adds about ${EXTRA_MINUTES} minutes at the end`} value={extras.stretch} onChange={(stretch) => setExtras((x) => ({ ...x, stretch }))} /></RowGroup>
+              <RowGroup><SwitchRow title="Train for athleticism" subtitle="A plyometrics slot first on leg days, about 6 minutes" value={extras.athletic} onChange={(athletic) => setExtras((x) => ({ ...x, athletic }))} /></RowGroup>
             </div>
           </Section>
 
-          <WeeklySets days={days.map((d) => ({ ...d, slots: makeRoom(d.slots, extraCount(extras), minutes) }))} catalog={catalog} onGroup={setGroup} />
+          <WeeklySets days={days.map((d) => ({ ...d, slots: makeRoom(d.slots, extraCount(extras) + (plyo && trainsLegs(d) ? 1 : 0), minutes) }))} catalog={catalog} onGroup={setGroup} />
 
           <Section title="Week" note={isReviewed ? null : 'Drag a slot to move it, even to another day. Slots change for both goals, unless the other is reviewed. ' + (isStrength(goal.goal_key) ? 'Sets, reps and rest change only for Strength.' : 'Sets carry over to Strength too, unless it has its own number; reps and rest don’t.')}>
             <div className="grid items-start gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3">
@@ -222,6 +228,7 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
                   minutes={minutes}
                   strength={isStrength(goal.goal_key)}
                   extras={extras}
+                  plyo={trainsLegs(d) ? plyo : null}
                   locked={isReviewed}
                   finished={data.isFinished(d.dayType, minutes)}
                   saved={data.hasSaved(scenario.id)}
@@ -363,11 +370,13 @@ function ExtraRows({ label, slots, catalog }: { label: string; slots: ExtraSlot[
   );
 }
 
-function DayColumn({ day, minutes, strength, extras, locked, finished, saved, recipeId, otherDays, catalog, open, drag, onOpen, onSlots, onPick, onMove, onDrag, onDrop }: {
+function DayColumn({ day, minutes, strength, extras, plyo, locked, finished, saved, recipeId, otherDays, catalog, open, drag, onOpen, onSlots, onPick, onMove, onDrag, onDrop }: {
   day: LockedDay;
   minutes: number;
   strength: boolean;
   extras: Extras;
+  /** The plyometrics this day opens with, when training for athleticism. */
+  plyo: DaySlot | null;
   /** The program is reviewed, so its slots only show. */
   locked: boolean;
   /** The shared day it follows is marked finished, not still a draft. */
@@ -387,11 +396,12 @@ function DayColumn({ day, minutes, strength, extras, locked, finished, saved, re
   onDrop: (at: number) => void;
 }) {
   const slots = fromLockedSlots(day.slots);
-  /** As someone with a warm-up or stretch gets them. Changes are still made to the real ones. */
-  const shown = fromLockedSlots(makeRoom(day.slots, extraCount(extras), minutes));
+  /** As someone with those extras gets them. Changes are still made to the real ones. */
+  const shown = fromLockedSlots(makeRoom(day.slots, extraCount(extras) + (plyo ? 1 : 0), minutes));
   const est = dayMinutes(shown, '');
   const over = isTooLong(est, minutes);
-  const added = slots.length ? extraCount(extras) * EXTRA_MINUTES : 0;
+  /** What the extras add on top, so they never make the day itself read as too long. */
+  const added = (plyo ? dayMinutes([plyo, ...shown], '') - est : 0) + (slots.length ? extraCount(extras) * EXTRA_MINUTES : 0);
   const sets = shown.reduce((n, s) => n + s.reps.length, 0);
   const source = locked && day.fromDay ? 'Open day' : day.fromDay ? (finished ? 'Finished day' : 'Draft day') : saved || day.fromDay === false ? 'Only in this split' : 'From the old recipe';
   const [dropAt, setOver] = useState<number | null>(null);
@@ -422,6 +432,16 @@ function DayColumn({ day, minutes, strength, extras, locked, finished, saved, re
       </div>
 
       {extras.warmup && <ExtraRows label="Warm-up" slots={warmupsFor(day)} catalog={catalog} />}
+      {plyo && (
+        <div className="relative flex min-h-[60px] items-center gap-3 bg-selected px-4 py-2">
+          <span className="absolute left-[68px] right-0 top-0 h-px bg-slate-200" />
+          <CollectionPicture collection={catalog.musclesById.get(plyo.muscleId!)!} size={40} />
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold leading-5">{slotInfo(plyo, catalog).name}</span>
+            <span className="block text-[13px] tabular-nums leading-[18px] text-slate-500">{plyo.reps.length} × {plyo.reps[0]} · {formatRest(plyo.rest)} rest</span>
+          </span>
+        </div>
+      )}
       <ul
         onDragOver={(e) => {
           if (!drag) return;
