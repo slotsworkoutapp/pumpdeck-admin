@@ -6,7 +6,7 @@ import { useCatalog, type Catalog, type ContentMuscle } from '../../lib/content'
 import { EquipmentPicture, Row, RowGroup, RowValue, Section, SheetBar, SwitchRow } from '../../components/appUi';
 import { BodyCrop } from '../../components/BodyCrop';
 import { REGION_LABEL, regionOf } from '../../lib/regions';
-import { blank, cap, isFiled, isStretchy, KINDS, kindOf, membersOf, primariesOf, toRow, TYPES, type Form, type SetForm } from './editor/form';
+import { blank, cap, hasRest, isAnswered, isFiled, isStretchy, KINDS, kindOf, membersOf, primariesOf, toRow, TYPES, type Form, type SetForm } from './editor/form';
 import MediaBlock from './editor/MediaBlock';
 import PickPages, { EQUIPMENT, Poster, type Page } from './editor/PickPages';
 import { formatRest } from './editor/RestPicker';
@@ -62,9 +62,9 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
     return () => window.removeEventListener('beforeunload', ask);
   }, [touched]);
 
-  // Equipment and a home are needed for NEW exercises only, so no untagged row
+  // Every "Select" has to be answered for NEW exercises only, so no untagged row
   // enters the catalog. Existing ones stay editable while tagging catches up.
-  const ready = !!form.name.trim() && !media.loading && (isNew ? !!form.equipment && isFiled(form) : touched);
+  const ready = !!form.name.trim() && !media.loading && (isNew ? isAnswered(form) : touched);
 
   async function save() {
     setError(null);
@@ -74,7 +74,7 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
       return setError(`There's already an exercise called "${form.name.trim()}".`);
     }
     setSaving(true);
-    const { error } = await supabase.from('content_exercises').upsert({ id: rowId, ...toRow(form) });
+    const { error } = await supabase.from('content_exercises').upsert({ id: rowId, ...toRow(form, isNew) });
     if (error) {
       setSaving(false);
       return setError(error.message);
@@ -151,8 +151,8 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
 
           <Section title="How it's done">
             <RowGroup>
-              <Row title="Logged as" trailing={<RowValue value={TYPES.find((t) => t.value === form.type_raw)?.label} />} onPress={() => openPage('type')} />
-              <Row title="Used as" trailing={<RowValue value={KINDS.find((k) => k.value === kindOf(form))?.label} />} onPress={() => openPage('kind')} />
+              <Row title="Logged as" trailing={<RowValue value={TYPES.find((t) => t.value === form.type_raw)?.label} required={isNew} />} onPress={() => openPage('type')} />
+              <Row title="Used as" trailing={<RowValue value={KINDS.find((k) => k.value === kindOf(form))?.label} required={isNew} />} onPress={() => openPage('kind')} />
               <Row
                 title="Equipment"
                 trailing={
@@ -167,7 +167,13 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
                 }
                 onPress={() => openPage('equipment')}
               />
-              <Row title="Rest" trailing={<RowValue value={formatRest(form.default_rest_seconds)} />} onPress={() => openPage('rest')} />
+              {(!isNew || hasRest(form)) && (
+                <Row
+                  title="Rest"
+                  trailing={<RowValue value={form.default_rest_seconds === null ? null : formatRest(form.default_rest_seconds)} required={isNew} />}
+                  onPress={() => openPage('rest')}
+                />
+              )}
             </RowGroup>
           </Section>
 

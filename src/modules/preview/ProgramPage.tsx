@@ -4,7 +4,7 @@ import { Icon, Row, RowGroup, Section, SheetBar, SidePanel, SwitchRow } from '..
 import { BodyCrop } from '../../components/BodyCrop';
 import { unlockProgram, type Catalog, type ContentSplit, type LockedDay } from '../../lib/content';
 import { COVERAGE_GROUPS, coverageStatus, GROUP_LABEL, groupTarget, perGroupSets } from '../../lib/coverage';
-import { dayMinutes, fromLockedSlots, isTooLong, slotInfo, type DaySlot } from '../../lib/dayPlans';
+import { dayMinutes, fromLockedSlots, isStrength, isTooLong, slotInfo, type DaySlot } from '../../lib/dayPlans';
 import type { GenDay } from '../../lib/generate';
 import { REGION_GROUPS } from '../../lib/regions';
 import { EXTRA_MINUTES, makeRoom, stretchesFor, warmupsFor, type ExtraSlot } from '../../lib/warmups';
@@ -93,8 +93,9 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
     setDrag(null);
   }, [scenario.id]);
 
-  /** Change some days. What's in a day and how many sets is the same for every
-      goal, so `everyGoal` makes the change there too; reps and rest are each goal's own.
+  /** Change some days. What's in a day is the same for every goal, so
+      `everyGoal` makes the change there too; sets, reps and rest are each goal's own,
+      but the muscle sets carry over to Strength while the two are the same.
       A reviewed program is frozen, so the change skips it. */
   function change(weekdays: number[], everyGoal: boolean, edit: (week: Week) => Week) {
     const like = weekOf(daysOf(scenario), weekdays);
@@ -212,13 +213,14 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
 
           <WeeklySets days={days.map((d) => ({ ...d, slots: makeRoom(d.slots, extraCount(extras), minutes) }))} catalog={catalog} onGroup={setGroup} />
 
-          <Section title="Week" note={isReviewed ? null : 'Drag a slot to move it, even to another day. Slots and sets change for both goals, unless the other is reviewed; reps and rest only for this one.'}>
+          <Section title="Week" note={isReviewed ? null : 'Drag a slot to move it, even to another day. Slots change for both goals, unless the other is reviewed. ' + (isStrength(goal.goal_key) ? 'Sets, reps and rest change only for Strength.' : 'Sets carry over to Strength too, unless it has its own number; reps and rest don’t.')}>
             <div className="grid items-start gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3">
               {days.map((d) => (
                 <DayColumn
                   key={d.weekday}
                   day={d}
                   minutes={minutes}
+                  strength={isStrength(goal.goal_key)}
                   extras={extras}
                   locked={isReviewed}
                   finished={data.isFinished(d.dayType, minutes)}
@@ -361,9 +363,10 @@ function ExtraRows({ label, slots, catalog }: { label: string; slots: ExtraSlot[
   );
 }
 
-function DayColumn({ day, minutes, extras, locked, finished, saved, recipeId, otherDays, catalog, open, drag, onOpen, onSlots, onPick, onMove, onDrag, onDrop }: {
+function DayColumn({ day, minutes, strength, extras, locked, finished, saved, recipeId, otherDays, catalog, open, drag, onOpen, onSlots, onPick, onMove, onDrag, onDrop }: {
   day: LockedDay;
   minutes: number;
+  strength: boolean;
   extras: Extras;
   /** The program is reviewed, so its slots only show. */
   locked: boolean;
@@ -456,6 +459,7 @@ function DayColumn({ day, minutes, extras, locked, finished, saved, recipeId, ot
             {/* These numbers are already this goal's own, so no goal is passed on. */}
             <SlotLine
               slot={open === i ? s : shown[i]}
+              index={i}
               goalKey=""
               catalog={catalog}
               open={open === i}
@@ -465,11 +469,12 @@ function DayColumn({ day, minutes, extras, locked, finished, saved, recipeId, ot
             {open === i && (
               <SlotEditor
                 slot={s}
+                index={i}
                 goalKey=""
                 onChange={(next) => {
                   const n = next.reps.length;
                   if (n === s.reps.length) return onSlots(false, (all) => all.map((x, j) => (j === i ? next : x)));
-                  onSlots(true, (all) => all.map((x, j) => (j === i ? { ...x, reps: Array.from({ length: n }, (_, k) => x.reps[k] ?? x.reps[x.reps.length - 1]) } : x)));
+                  onSlots(!strength, (all) => all.map((x, j) => (j === i && x.reps.length === s.reps.length ? { ...x, reps: Array.from({ length: n }, (_, k) => x.reps[k] ?? x.reps[x.reps.length - 1]) } : x)));
                 }}
               >
                 <Pill onPress={() => onPick(i)}>Change muscle</Pill>

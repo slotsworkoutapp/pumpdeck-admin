@@ -123,18 +123,18 @@ export function withWeek(days: LockedDay[], week: Week, catalog: Catalog): Locke
 export const weekOf = (days: LockedDay[], weekdays: number[]): Week =>
   Object.fromEntries(days.filter((d) => weekdays.includes(d.weekday)).map((d) => [d.weekday, fromLockedSlots(d.slots)]));
 
-/** One goal's days laid out slot for slot like another's, sets included, each
-    slot keeping its own reps and rest where the goal already has it. */
+/** One goal's days laid out slot for slot like another's, each slot keeping its
+    own sets, reps and rest where the goal already has it. */
 export function alignWeek(like: Week, own: Week, goalKey: string): Week {
   const id = (s: DaySlot) => `${s.familyKey ?? ''}|${s.muscleId ?? ''}`;
   return Object.fromEntries(
     Object.entries(like).map(([weekday, slots]) => {
       const pool = [...(own[Number(weekday)] ?? [])];
-      return [weekday, slots.map((s): DaySlot => {
+      return [weekday, slots.map((s, i): DaySlot => {
         const at = pool.findIndex((x) => id(x) === id(s));
         const mine = at >= 0 ? pool.splice(at, 1)[0] : null;
-        const t = mine ?? (isStrength(goalKey) ? strengthRule(s) : { reps: [10], rest: 90 });
-        return { ...s, reps: s.reps.map((_, i) => t.reps[i] ?? t.reps[t.reps.length - 1]), rest: t.rest };
+        const { reps, rest } = mine ?? (isStrength(goalKey) ? strengthRule(s, i) : { reps: s.reps.map(() => 10), rest: 90 });
+        return { ...s, reps, rest };
       })];
     }),
   );

@@ -2,11 +2,13 @@ import { useRef } from 'react';
 import { Icon } from '../../../components/appUi';
 
 // The app's rest picker: the time big between − and +, a ruler you drag under
-// it, and the usual times one tap away.
+// it, and the usual times one tap away. With nothing chosen yet the ruler waits
+// at 1:30, but only a tap or a drag chooses.
 
 const STEP = 5; // seconds a tick
 const MAX = 600;
 const TICK = 10; // pixels a tick
+const START = 90;
 const QUICK = [30, 45, 60, 90, 120, 150, 180];
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -17,20 +19,24 @@ export function formatRest(s: number): string {
   return s % 60 === 0 ? `${s / 60} min` : clock(s);
 }
 
-export function RestPicker({ value, onChange }: { value: number; onChange: (s: number) => void }) {
+export function RestPicker({ value, onChange }: { value: number | null; onChange: (s: number) => void }) {
+  const at = value ?? START;
   const drag = useRef<{ x: number; from: number } | null>(null);
-  const to = (s: number) => onChange(Math.min(MAX, Math.max(0, Math.round(s / STEP) * STEP)));
+  const to = (s: number) => {
+    const next = Math.min(MAX, Math.max(0, Math.round(s / STEP) * STEP));
+    if (next !== at) onChange(next);
+  };
   const ticks = Array.from({ length: MAX / STEP + 1 }, (_, i) => i);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2 overflow-hidden rounded-[28px] bg-slate-100 py-3">
         <div className="flex items-center px-3">
-          <StepButton icon="minus" label="5 seconds less" disabled={value <= 0} onPress={() => to(value - STEP)} />
+          <StepButton icon="minus" label="5 seconds less" disabled={at <= 0} onPress={() => to(at - STEP)} />
           <div className="flex-1 text-center">
-            <div className="text-5xl font-bold leading-[56px] tabular-nums tracking-tight">{clock(value)}</div>
+            <div className={`text-5xl font-bold leading-[56px] tabular-nums tracking-tight ${value === null ? 'text-slate-300' : ''}`}>{value === null ? '–:––' : clock(value)}</div>
             <div className="-mt-1 text-[15px] font-semibold text-slate-500">min</div>
           </div>
-          <StepButton icon="plus" label="5 seconds more" disabled={value >= MAX} onPress={() => to(value + STEP)} />
+          <StepButton icon="plus" label="5 seconds more" disabled={at >= MAX} onPress={() => to(at + STEP)} />
         </div>
         <div
           role="slider"
@@ -38,17 +44,17 @@ export function RestPicker({ value, onChange }: { value: number; onChange: (s: n
           aria-label="Rest"
           aria-valuemin={0}
           aria-valuemax={MAX}
-          aria-valuenow={value}
-          aria-valuetext={formatRest(value)}
+          aria-valuenow={at}
+          aria-valuetext={value === null ? 'Not chosen' : formatRest(value)}
           onKeyDown={(e) => {
             const by = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? STEP : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -STEP : 0;
             if (!by) return;
             e.preventDefault();
-            to(value + by);
+            to(at + by);
           }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = { x: e.clientX, from: value };
+            drag.current = { x: e.clientX, from: at };
           }}
           onPointerMove={(e) => {
             if (drag.current) to(drag.current.from - ((e.clientX - drag.current.x) / TICK) * STEP);
@@ -57,7 +63,7 @@ export function RestPicker({ value, onChange }: { value: number; onChange: (s: n
           onPointerCancel={() => (drag.current = null)}
           className="relative h-[72px] cursor-grab touch-none select-none outline-none focus-visible:bg-slate-200/60 active:cursor-grabbing"
         >
-          <div className="absolute left-1/2 top-0" style={{ transform: `translateX(${(-value / STEP) * TICK}px)` }}>
+          <div className="absolute left-1/2 top-0" style={{ transform: `translateX(${(-at / STEP) * TICK}px)` }}>
             {ticks.map((i) => (
               <div key={i} className="absolute top-0" style={{ left: i * TICK }}>
                 {i % 6 === 0 && <span className="absolute left-0 -translate-x-1/2 text-xs tabular-nums text-slate-500">{clock(i * STEP)}</span>}

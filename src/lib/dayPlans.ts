@@ -27,11 +27,15 @@ export interface DayPlan {
   done: boolean;
 }
 
-/** Strength from the muscle numbers, the way the reviewed Full Body days do it:
-    the big lifts (2:30 rest or more) go to 6s, the next ones drop 2 reps, both
-    rest 30s longer, and small lifts stay the same. The app has a copy. */
-export function strengthRule({ reps, rest }: Target): Target {
-  if (rest < 120) return { reps, rest };
+/** A strength day's heavy lifts: its first two (Jason, 2026-12-26). The rest is the muscle day. */
+const HEAVY_SLOTS = 2;
+
+/** Strength from the muscle numbers. Of the day's first two, a big lift (2:30
+    rest or more) goes to 6s, the next size down drops 2 reps, both rest 30s
+    longer, and a small one stays the same. Every slot after them stays the same
+    too. The app has a copy. `index` is the slot's place in the day. */
+export function strengthRule({ reps, rest }: Target, index: number): Target {
+  if (index >= HEAVY_SLOTS || rest < 120) return { reps, rest };
   const ramp = reps.some((r) => r !== reps[0]);
   const lower = (r: number) =>
     rest >= 150 ? (ramp ? Math.max(Math.min(r, 4), r - 4) : Math.min(r, 6)) : Math.max(Math.min(r, 6), r - 2);
@@ -39,23 +43,27 @@ export function strengthRule({ reps, rest }: Target): Target {
 }
 
 export const isStrength = (goalKey: string) => goalKey === 'strength';
-export const targetFor = (s: DaySlot, goalKey: string): Target => (isStrength(goalKey) ? (s.strength ?? strengthRule(s)) : s);
+export const targetFor = (s: DaySlot, goalKey: string, index: number): Target => (isStrength(goalKey) ? (s.strength ?? strengthRule(s, index)) : s);
 
 /** A list of reps made exactly `n` sets long. */
 const fit = (reps: number[], n: number) => Array.from({ length: n }, (_, i) => reps[i] ?? reps[reps.length - 1] ?? 10);
 
-/** Sets belong to the day, so both goals keep the same number of them. */
-export const withSets = (s: DaySlot, n: number): DaySlot => ({
-  ...s,
-  reps: fit(s.reps, n),
-  strength: s.strength && { ...s.strength, reps: fit(s.strength.reps, n) },
-});
+/** Strength rests longer, so it can have fewer sets of its own. The muscle
+    number carries over to it only while the two are the same. */
+export function withSets(s: DaySlot, n: number, goalKey: string, index: number): DaySlot {
+  if (isStrength(goalKey)) return withTarget(s, goalKey, index, { reps: fit(targetFor(s, goalKey, index).reps, n) });
+  const follows = s.strength?.reps.length === s.reps.length;
+  return { ...s, reps: fit(s.reps, n), strength: s.strength && follows ? { ...s.strength, reps: fit(s.strength.reps, n) } : s.strength };
+}
 
-export const withTarget = (s: DaySlot, goalKey: string, change: Partial<Target>): DaySlot =>
-  isStrength(goalKey) ? { ...s, strength: { ...targetFor(s, goalKey), ...change } } : { ...s, ...change };
+export const withTarget = (s: DaySlot, goalKey: string, index: number, change: Partial<Target>): DaySlot =>
+  isStrength(goalKey) ? { ...s, strength: { ...targetFor(s, goalKey, index), ...change } } : { ...s, ...change };
 
 export const dayMinutes = (slots: DaySlot[], goalKey: string) =>
-  Math.round(slots.reduce((t, s) => t + slotMinutes(s.reps.length, targetFor(s, goalKey).rest), 0));
+  Math.round(slots.reduce((t, s, i) => {
+    const { reps, rest } = targetFor(s, goalKey, i);
+    return t + slotMinutes(reps.length, rest);
+  }, 0));
 
 /** A few minutes over is fine: the reviewed days run up to 4 over. */
 export const isTooLong = (est: number, minutes: number) => est > minutes + 5;
@@ -75,8 +83,8 @@ export function slotInfo(s: { familyKey: string | null; muscleId: string | null 
 
 /** A shared day's slots in the shape the app reads. */
 export function toLockedSlots(slots: DaySlot[], goalKey: string, catalog: Catalog): LockedSlot[] {
-  return slots.map((s) => {
-    const { reps, rest } = targetFor(s, goalKey);
+  return slots.map((s, i) => {
+    const { reps, rest } = targetFor(s, goalKey, i);
     const { name, group } = slotInfo(s, catalog);
     const familyMuscle = s.familyKey && catalog.exercises.find((e) => e.movement_family_key === s.familyKey && e.primary_muscle_id)?.primary_muscle_id;
     return {

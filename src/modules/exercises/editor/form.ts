@@ -3,13 +3,15 @@ import { REGION_GROUPS, regionOf, type BodyRegion } from '../../../lib/regions';
 
 // The exercise editor's working copy and its rules, apart from how it looks.
 
-export type Form = Omit<ContentExercise, 'id'>;
+/// A new one starts with no answer ('' or null) for how it's logged, what it's
+/// used as and its rest, so nobody saves a default they didn't notice.
+export type Form = Omit<ContentExercise, 'id' | 'default_rest_seconds'> & { default_rest_seconds: number | null };
 export type SetForm = (change: (f: Form) => Form) => void;
 
 export const blank: Form = {
   name: '',
-  type_raw: 'reps',
-  kind_raw: 'normal',
+  type_raw: '',
+  kind_raw: '',
   also_kind_raw: null,
   primary_muscle_id: null,
   primary_group_raw: null,
@@ -18,7 +20,7 @@ export const blank: Form = {
   trains_tagged_muscle: true,
   secondary_muscle_ids: [],
   additional_primary_muscle_ids: [],
-  default_rest_seconds: 90,
+  default_rest_seconds: null,
   movement_family_key: null,
   equipment: null,
   description: null,
@@ -148,13 +150,22 @@ export const isFiled = (f: Form) =>
   !!f.collection_id ||
   (isStretchy(f) ? f.primary_groups_raw.length > 0 || f.secondary_muscle_ids.length > 0 : !!f.primary_muscle_id);
 
+/// Cardio, warm-ups and stretches have no rest between sets.
+export const hasRest = (f: Form) => f.type_raw !== 'cardio' && !isStretchy(f);
+
+/// What a new exercise needs before it can be saved.
+export const isAnswered = (f: Form) =>
+  !!f.type_raw && !!f.kind_raw && !!f.equipment && (!hasRest(f) || f.default_rest_seconds !== null) && isFiled(f);
+
 /// The columns to save.
-export function toRow(f: Form) {
+export function toRow(f: Form, isNew: boolean) {
   const stretchy = isStretchy(f);
   return {
     ...f,
     name: f.name.trim(),
     also_kind_raw: f.also_kind_raw || null,
+    // An older one keeps the rest it has, whatever its kind.
+    default_rest_seconds: isNew && !hasRest(f) ? 0 : (f.default_rest_seconds ?? 0),
     // A stretch has no primary and no additional primaries, whatever a row
     // saved before this rule may still be carrying.
     primary_muscle_id: stretchy ? null : f.primary_muscle_id || null,

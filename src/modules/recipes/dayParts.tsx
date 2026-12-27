@@ -80,8 +80,8 @@ export function Pill({ children, onPress, danger, disabled }: { children: ReactN
   );
 }
 
-export function SlotLine({ slot, goalKey, catalog, open, note, onPress }: { slot: DaySlot; goalKey: string; catalog: Catalog; open: boolean; note?: string | null; /** Left out when it's locked: it only shows. */ onPress?: () => void }) {
-  const { reps, rest } = targetFor(slot, goalKey);
+export function SlotLine({ slot, index, goalKey, catalog, open, note, onPress }: { slot: DaySlot; /** Its place in the day. */ index: number; goalKey: string; catalog: Catalog; open: boolean; note?: string | null; /** Left out when it's locked: it only shows. */ onPress?: () => void }) {
+  const { reps, rest } = targetFor(slot, goalKey, index);
   const { name, group } = slotInfo(slot, catalog);
   const uniform = reps.every((r) => r === reps[0]);
   return (
@@ -109,14 +109,14 @@ const Line = ({ label, children }: { label: string; children: ReactNode }) => (
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** Sets, reps and rest, opened in place under the slot as in the app. */
-export function SlotEditor({ slot, goalKey, onChange, children }: { slot: DaySlot; goalKey: string; onChange: (s: DaySlot) => void; children: ReactNode }) {
-  const { reps, rest } = targetFor(slot, goalKey);
-  const put = (change: { reps?: number[]; rest?: number }) => onChange(withTarget(slot, goalKey, change));
+export function SlotEditor({ slot, index, goalKey, onChange, children }: { slot: DaySlot; index: number; goalKey: string; onChange: (s: DaySlot) => void; children: ReactNode }) {
+  const { reps, rest } = targetFor(slot, goalKey, index);
+  const put = (change: { reps?: number[]; rest?: number }) => onChange(withTarget(slot, goalKey, index, change));
   const [each, setEach] = useState(() => reps.some((r) => r !== reps[0]));
   const split = each || reps.some((r) => r !== reps[0]);
   return (
     <div className="flex flex-col gap-2.5 px-4 pb-4 pt-1">
-      <Line label="Sets"><Stepper label="sets" value={reps.length} min={1} max={10} onChange={(n) => onChange(withSets(slot, n))} /></Line>
+      <Line label="Sets"><Stepper label="sets" value={reps.length} min={1} max={10} onChange={(n) => onChange(withSets(slot, n, goalKey, index))} /></Line>
       {split ? (
         reps.map((r, i) => (
           <Line key={i} label={`Set ${i + 1} reps`}>

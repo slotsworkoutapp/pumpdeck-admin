@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Icon, Row, RowGroup, SheetBar } from '../../components/appUi';
 import { useCatalog, useGoals, useRecipes, useSplits, type Catalog, type ContentGoal, type ContentRecipe, type LockedSlot } from '../../lib/content';
 import {
-  dayMinutes, fromLockedSlots, isStrength, isTooLong, LENGTHS, saveDayPlans, useDayPlans,
+  dayMinutes, fromLockedSlots, isStrength, isTooLong, LENGTHS, saveDayPlans, targetFor, useDayPlans,
   type DayPlan, type DaySlot, type Length,
 } from '../../lib/dayPlans';
 import { generateProgram } from '../../lib/generate';
@@ -148,7 +148,7 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
             <Segmented label="Goal" value={goalKey} onChange={setGoalKey} options={goals.map((g) => ({ value: g.goal_key, label: g.display_name }))} />
             <p className="max-w-xl text-center text-[13px] leading-[18px] text-slate-500">
               {isStrength(goalKey)
-                ? 'Strength reps and rest follow the muscle numbers on their own. Change one here to give it its own.'
+                ? 'On Strength, the first two slots get fewer reps and more rest if they’re big lifts. The rest use the muscle numbers. Change any slot here to give it its own.'
                 : inSplits.length
                   ? `Used in ${inSplits.join(', ')}.`
                   : 'No split has this day yet.'}
@@ -225,7 +225,7 @@ function Column({ day, state, goalKey, catalog, open, drag, saving, unlocked, on
   const { minutes, slots, done } = day;
   const est = dayMinutes(slots, goalKey);
   const over = isTooLong(est, minutes);
-  const sets = slots.reduce((n, s) => n + s.reps.length, 0);
+  const sets = slots.reduce((n, s, i) => n + targetFor(s, goalKey, i).reps.length, 0);
   const [dropAt, setOver] = useState<number | null>(null);
   const at = drag ? dropAt : null;
 
@@ -289,9 +289,9 @@ function Column({ day, state, goalKey, catalog, open, drag, saving, unlocked, on
             {(at === i || (at === slots.length && i === slots.length - 1)) && (
               <span className={`pointer-events-none absolute inset-x-3 z-10 h-[3px] rounded-full bg-accent ${at === i ? '-top-px' : '-bottom-px'}`} />
             )}
-            <SlotLine slot={s} goalKey={goalKey} catalog={catalog} open={!done && open === i} onPress={done ? undefined : () => onOpen(open === i ? null : i)} />
+            <SlotLine slot={s} index={i} goalKey={goalKey} catalog={catalog} open={!done && open === i} onPress={done ? undefined : () => onOpen(open === i ? null : i)} />
             {!done && open === i && (
-              <SlotEditor slot={s} goalKey={goalKey} onChange={(next) => set(i, next)}>
+              <SlotEditor slot={s} index={i} goalKey={goalKey} onChange={(next) => set(i, next)}>
                 <Pill onPress={() => onPick(i)}>Change muscle</Pill>
                 {unlocked.map((m) => (
                   <Pill key={m} onPress={() => onCopy(s, m)}>Copy to {m} min</Pill>

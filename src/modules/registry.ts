@@ -8,6 +8,7 @@ import { previewModule } from './preview/module';
 import { creatorsModule } from './creators/module';
 import { moderationModule } from './moderation/module';
 import { feedbackModule } from './feedback/module';
+import { videosModule } from './videos/module';
 import { landingModule } from './landing/module';
 
 // The one place new sections are registered. Order = sidebar order.
@@ -18,6 +19,7 @@ export const modules: AdminModule[] = [
   recipesModule,
   splitsModule,
   previewModule,
+  videosModule,
   creatorsModule,
   moderationModule,
   feedbackModule,
