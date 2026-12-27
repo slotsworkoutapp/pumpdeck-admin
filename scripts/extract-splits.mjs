@@ -3,14 +3,14 @@
 // name, so day recipes plug in. Body-part/bro days with no matching recipe get
 // day_type null — author a recipe and tag them in the dashboard.
 //
-//   node scripts/extract-splits.mjs   →   ../pumpdeck/supabase/migrations/0104_split_seed.sql
+//   node scripts/extract-splits.mjs   →   ../slots-app/supabase/migrations/0104_split_seed.sql
 
 import { writeFileSync } from 'fs';
 import { dirname } from 'path';
 import { fileURLToPath } from 'url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = `${HERE}/../../pumpdeck/supabase/migrations/0104_split_seed.sql`;
+const OUT = `${HERE}/../../slots-app/supabase/migrations/0104_split_seed.sql`;
 
 const C = 'chest', B = 'back', S = 'shoulders', L = 'legs', CO = 'core', BI = 'biceps', TR = 'triceps', F = 'forearms';
 const ALL = [C, B, S, L, CO, BI, TR, F];
