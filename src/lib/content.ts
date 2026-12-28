@@ -69,6 +69,9 @@ export interface ContentExercise {
   /// False when the tagged muscles are context only (Burpee mentions quads, but
   /// nobody counts it as leg volume). Off = no volume credit, no slot membership.
   trains_tagged_muscle: boolean;
+  /// In a collection: also listed under its muscles and offered in their slots.
+  /// Null = the starting value (`showsUnderMuscles` in filing.ts).
+  shows_under_muscles: boolean | null;
   /// Legacy single-group column. Superseded by `primary_groups_raw`, and kept
   /// in sync with its first element for clients built before the array.
   primary_group_raw: string | null;

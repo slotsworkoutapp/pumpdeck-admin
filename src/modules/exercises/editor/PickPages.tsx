@@ -5,6 +5,7 @@ import { BodyCrop, GroupCrop } from '../../../components/BodyCrop';
 import { BODY_REGIONS, REGION_GROUPS, REGION_LABEL, regionOf } from '../../../lib/regions';
 import { GROUP_ORDER } from '../../../lib/bodymap';
 import type { Catalog, ContentMuscle } from '../../../lib/content';
+import { showsUnderMuscles } from '../../../lib/filing';
 import { iconEmoji } from '../../../lib/collectionStyle';
 import { cap, collectionsOf, familiesFor, isStretchy, KINDS, kindOf, membersOf, primariesOf, toggled, togglePrimary, toggleRegion, toggleTagged, TYPES, withKind, type Form, type SetForm } from './form';
 import { RestPicker } from './RestPicker';
@@ -108,7 +109,7 @@ function Body({ page, form, setForm, catalog, posters, exerciseId, back }: Props
         </>
       );
     case 'collection':
-      return <Collections form={form} put={put} catalog={catalog} />;
+      return <Collections form={form} put={put} catalog={catalog} isNew={!exerciseId} />;
     case 'variation':
       return <Variations form={form} catalog={catalog} posters={posters} exerciseId={exerciseId} onPick={(key) => { put({ movement_family_key: key }); back(); }} />;
     case 'primary':
@@ -267,8 +268,12 @@ const COLLECTION_ART = ['cardio', 'conditioning', 'mobility', 'plyometrics', 'po
 
 /// One collection here, where the app allows several: the default catalog
 /// stores a single `collection_id`.
-function Collections({ form, put, catalog }: { form: Form; put: (c: Partial<Form>) => void; catalog: Catalog }) {
-  const tagged = form.primary_muscle_id || form.secondary_muscle_ids.length > 0;
+function Collections({ form, put, catalog, isNew }: { form: Form; put: (c: Partial<Form>) => void; catalog: Catalog; isNew: boolean }) {
+  const cardio = form.type_raw === 'cardio';
+  const tagged = !!form.primary_muscle_id || form.secondary_muscle_ids.length > 0;
+  const counts = !cardio && tagged && (!!form.collection_id || !form.trains_tagged_muscle);
+  // Something to show under: a muscle, or a whole group (a warm-up filed under Legs).
+  const shows = !cardio && !!form.collection_id && (tagged || form.primary_groups_raw.length > 0);
   return (
     <>
       <Intro>Collections like Mobility or Power get their own page and program slots. Pick one, or none.</Intro>
@@ -289,19 +294,33 @@ function Collections({ form, put, catalog }: { form: Form; put: (c: Partial<Form
                 }
                 name={c.name}
                 on={form.collection_id === c.id}
-                onPress={() => put({ collection_id: form.collection_id === c.id ? null : c.id })}
+                onPress={() => {
+                  if (form.collection_id === c.id) return put({ collection_id: null });
+                  // A new exercise takes the collection's default, as in the app.
+                  put({ collection_id: c.id, ...(isNew && { trains_tagged_muscle: c.exercises_train_muscle !== false }) });
+                }}
               />
             );
           })}
       </Grid>
-      {tagged && (form.collection_id || !form.trains_tagged_muscle) && (
+      {(counts || shows) && (
         <RowGroup>
-          <SwitchRow
-            title="Counts toward its muscles"
-            subtitle="Off for work like mobility that doesn't build the muscle"
-            value={form.trains_tagged_muscle}
-            onChange={(v) => put({ trains_tagged_muscle: v })}
-          />
+          {counts && (
+            <SwitchRow
+              title="Counts toward its muscles"
+              subtitle="Off for work like mobility that doesn't build the muscle"
+              value={form.trains_tagged_muscle}
+              onChange={(v) => put({ trains_tagged_muscle: v })}
+            />
+          )}
+          {shows && (
+            <SwitchRow
+              title="Shows under its muscles"
+              subtitle="Also offered in its muscles' slots, not only its collection's"
+              value={showsUnderMuscles(form)}
+              onChange={(v) => put({ shows_under_muscles: v })}
+            />
+          )}
         </RowGroup>
       )}
     </>

@@ -252,7 +252,7 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
             />
           </Section>
 
-          <Section title="Dashboard only" note="Changes reach people the next time their app syncs, with no new release.">
+          <Section title="Dashboard only" note="Changes are for new accounts. People who already have this exercise keep their copy.">
             <RowGroup>
               <SwitchRow title="In the app" subtitle="Off keeps it out of everyone's library" value={form.enabled} onChange={(v) => put({ enabled: v })} />
               {!isNew && <Row title="Delete exercise" destructive chevron={false} onPress={del} />}

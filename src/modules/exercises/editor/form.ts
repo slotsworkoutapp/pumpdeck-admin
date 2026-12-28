@@ -18,6 +18,7 @@ export const blank: Form = {
   primary_groups_raw: [],
   collection_id: null,
   trains_tagged_muscle: true,
+  shows_under_muscles: null,
   secondary_muscle_ids: [],
   additional_primary_muscle_ids: [],
   default_rest_seconds: null,

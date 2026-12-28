@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Icon } from '../../components/appUi';
 import { equipmentLabel, type Catalog, type ContentExercise } from '../../lib/content';
+import { ownCollection } from '../../lib/filing';
 import { BODY_REGIONS, REGION_GROUPS, REGION_LABEL, regionOf, type BodyRegion } from '../../lib/regions';
 import { BodyCrop } from '../../components/BodyCrop';
 import { CollectionPicture, FilingPicture, SlotPlaceholder } from './pictures';
@@ -58,9 +59,12 @@ export default function ExerciseTree({
     // group -> muscleKey -> bucket
     const tree = new Map<string, Map<string, { name: string; sort: number; fams: Map<string, ContentExercise[]>; loose: ContentExercise[] }>>();
     for (const e of source) {
-      // A muscle files it anatomically; otherwise its collection is its home,
-      // shown as a node under FOCUS. Only what has neither lands in "other".
-      const anatomical = e.primary_muscle_id ? catalog.musclesById.get(e.primary_muscle_id) : undefined;
+      // A collection's own exercise (Barbell Jump Squat is Power's) is only
+      // under its collection, shown as a node under FOCUS, as in the app.
+      // Otherwise a muscle files it anatomically, or failing that its
+      // collection. Only what has neither lands in "other".
+      const own = ownCollection(e, catalog);
+      const anatomical = !own && e.primary_muscle_id ? catalog.musclesById.get(e.primary_muscle_id) : undefined;
       const collection = !anatomical && e.collection_id ? catalog.musclesById.get(e.collection_id) : undefined;
       const m = anatomical ?? collection;
 
@@ -76,7 +80,7 @@ export default function ExerciseTree({
       //
       // One filed as upper, lower or full body gets that one heading instead
       // of a copy under each of its seven or so groups.
-      const groupFiled = !anatomical && !!e.primary_groups_raw?.length;
+      const groupFiled = !own && !anatomical && !!e.primary_groups_raw?.length;
       const region = groupFiled ? regionOf(e.primary_groups_raw) : null;
       const filedGroups = groupFiled
         ? region ? [region] : e.primary_groups_raw!
@@ -202,8 +206,12 @@ export default function ExerciseTree({
 /** One exercise: its picture (or the app's placeholder), the other muscles it works, and its rest. */
 export function ExerciseRow({ e, catalog, poster, note, onOpen }: { e: ContentExercise; catalog: Catalog; poster?: string; /** Said instead of the other muscles, where the row stands alone. */ note?: string; onOpen: (id: string) => void }) {
   const others = e.secondary_muscle_ids.map((id) => catalog.musclesById.get(id)?.name).filter(Boolean).join(', ');
-  const collection = e.primary_muscle_id && e.collection_id ? catalog.musclesById.get(e.collection_id)?.name : null;
+  const own = ownCollection(e, catalog);
+  const collection = !own && e.primary_muscle_id && e.collection_id ? catalog.musclesById.get(e.collection_id)?.name : null;
+  // Under its collection, no heading says which muscle it works.
+  const main = own && e.primary_muscle_id ? catalog.musclesById.get(e.primary_muscle_id)?.name : null;
   const line = note ?? [
+    main && `${e.trains_tagged_muscle ? 'Counts toward' : 'Works'} ${main}`,
     others && (e.primary_muscle_id ? `Also works ${others}` : others),
     collection,
     e.kind_raw === 'normal' && !e.trains_tagged_muscle && (e.primary_muscle_id || others) && "Doesn't count toward its muscles",

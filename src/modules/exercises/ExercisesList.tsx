@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../../components/appUi';
 import { GROUP_ORDER } from '../../lib/bodymap';
 import { equipmentLabel, useCatalog, type Catalog, type ContentExercise } from '../../lib/content';
+import { ownCollection } from '../../lib/filing';
 import { BODY_REGIONS, REGION_GROUPS, REGION_LABEL, regionOf, type BodyRegion } from '../../lib/regions';
 import { Segmented } from '../recipes/dayParts';
 import { cap } from './editor/form';
@@ -143,6 +144,8 @@ function filingsOf(catalog: Catalog, kind: Kind): { value: string; label: string
   for (const e of catalog.exercises) {
     if (!isKind(e, kind)) continue;
     if (e.collection_id) has.add(`focus:${e.collection_id}`);
+    // A collection's own exercise isn't under its muscles (ExerciseTree).
+    if (ownCollection(e, catalog)) continue;
     const muscle = e.primary_muscle_id && catalog.musclesById.get(e.primary_muscle_id);
     if (muscle) has.add(muscle.group_raw);
     else {
