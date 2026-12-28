@@ -5,12 +5,13 @@ import { BodyCrop } from '../../components/BodyCrop';
 import { unlockProgram, type Catalog, type ContentSplit, type LockedDay } from '../../lib/content';
 import { COVERAGE_GROUPS, coverageStatus, GROUP_LABEL, groupTarget, perGroupSets } from '../../lib/coverage';
 import { dayMinutes, fromLockedSlots, isStrength, isTooLong, slotInfo, type DaySlot } from '../../lib/dayPlans';
+import { atLevel, LEVELS, type Level } from '../../lib/freedom';
 import type { GenDay } from '../../lib/generate';
 import { REGION_GROUPS, REGION_LABEL } from '../../lib/regions';
 import { EXTRA_MINUTES, makeRoom, plyoSlot, stretchesFor, trainsLegs, warmupsFor, type ExtraCircuit } from '../../lib/warmups';
 import { formatRest } from '../exercises/editor/RestPicker';
 import { CollectionPicture } from '../exercises/pictures';
-import { Pill, SlotEditor, SlotLine, SlotPicture } from '../recipes/dayParts';
+import { Pill, Segmented, SlotEditor, SlotLine, SlotPicture } from '../recipes/dayParts';
 import SlotPicker, { type Pick } from '../recipes/SlotPicker';
 import { byWeekday, WEEKDAY_NAME } from '../splits/week';
 import { alignWeek, savePrograms, signature, usePrograms, weekOf, withWeek, type Programs, type Scenario, type Week } from './programs';
@@ -37,6 +38,13 @@ function useExtras() {
   });
   useEffect(() => localStorage.setItem('pd_preview_extras', JSON.stringify(extras)), [extras]);
   return [extras, setExtras] as const;
+}
+
+/** How much they choose at the gym. Kept, like the extras. */
+function useLevel() {
+  const [level, setLevel] = useState<Level>(() => LEVELS.find((l) => l.value === localStorage.getItem('pd_preview_level'))?.value ?? 'balanced');
+  useEffect(() => localStorage.setItem('pd_preview_level', level), [level]);
+  return [level, setLevel] as const;
 }
 
 /** One program: a split at one length for one goal. */
@@ -84,6 +92,10 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
   const isReviewed = status === 'reviewed';
 
   const [extras, setExtras] = useExtras();
+  const [level, setLevel] = useLevel();
+  /** The other levels are worked out from Balanced, so only Balanced can be changed. */
+  const looking = level !== 'balanced';
+  const seen = days.map((d) => atLevel(d, level, catalog));
   const plyo = extras.athletic ? plyoSlot(catalog) : null;
   const [open, setOpen] = useState<Spot | null>(null);
   const [picking, setPicking] = useState<{ weekday: number; index: number | null } | null>(null);
@@ -96,7 +108,7 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
   useEffect(() => {
     setOpen(null);
     setDrag(null);
-  }, [scenario.id]);
+  }, [scenario.id, level]);
 
   /** Change some days. What's in a day is the same for every goal, so
       `everyGoal` makes the change there too; sets, reps and rest are each goal's own,
@@ -209,6 +221,13 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
             </p>
           </div>
 
+          <Section
+            title="How much do they want to choose at the gym?"
+            note={`${LEVELS.find((l) => l.value === level)!.example}${looking ? ' Only for looking: the program is saved as Balanced. Go back to Balanced to change its slots.' : ''}`}
+          >
+            <Segmented label="How much they choose" options={LEVELS} value={level} onChange={setLevel} />
+          </Section>
+
           <Section title="If someone asks for them" note="Each takes one set off a later exercise if the day would run past its time, and no exercise is cut. Only for looking: the program is saved without them.">
             <div className="grid gap-2 @2xl:grid-cols-2">
               <RowGroup><SwitchRow title="Warm-up" subtitle={`Adds about ${EXTRA_MINUTES} minutes at the start`} value={extras.warmup} onChange={(warmup) => setExtras((x) => ({ ...x, warmup }))} /></RowGroup>
@@ -217,11 +236,11 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
             </div>
           </Section>
 
-          <WeeklySets days={days.map((d) => ({ ...d, slots: makeRoom(d.slots, extraCount(extras) + (plyo && trainsLegs(d) ? 1 : 0), minutes) }))} catalog={catalog} onGroup={setGroup} />
+          <WeeklySets days={seen.map((d) => ({ ...d, slots: makeRoom(d.slots, extraCount(extras) + (plyo && trainsLegs(d) ? 1 : 0), minutes) }))} catalog={catalog} onGroup={setGroup} />
 
-          <Section title="Week" note={isReviewed ? null : 'Drag a slot to move it, even to another day. Slots change for both goals, unless the other is reviewed. ' + (isStrength(goal.goal_key) ? 'Sets, reps and rest change only for Strength.' : 'Sets carry over to Strength too, unless it has its own number; reps and rest don’t.')}>
+          <Section title="Week" note={isReviewed || looking ? null : 'Drag a slot to move it, even to another day. Slots change for both goals, unless the other is reviewed. ' + (isStrength(goal.goal_key) ? 'Sets, reps and rest change only for Strength.' : 'Sets carry over to Strength too, unless it has its own number; reps and rest don’t.')}>
             <div className="grid items-start gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3">
-              {days.map((d) => (
+              {seen.map((d) => (
                 <DayColumn
                   key={d.weekday}
                   day={d}
@@ -230,6 +249,7 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
                   extras={extras}
                   plyo={trainsLegs(d) ? plyo : null}
                   locked={isReviewed}
+                  looking={looking}
                   finished={data.isFinished(d.dayType, minutes)}
                   saved={data.hasSaved(scenario.id)}
                   recipeId={data.recipes.find((r) => r.day_type === d.dayType)?.id}
@@ -271,7 +291,7 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
           onClose={closePicker}
         />
       )}
-      {group && <GroupPanel group={group} days={days} catalog={catalog} onClose={closeGroup} />}
+      {group && <GroupPanel group={group} days={seen} catalog={catalog} onClose={closeGroup} />}
     </div>
   );
 }
@@ -368,7 +388,7 @@ function CircuitRow({ circuit, catalog }: { circuit: ExtraCircuit; catalog: Cata
   );
 }
 
-function DayColumn({ day, minutes, strength, extras, plyo, locked, finished, saved, recipeId, otherDays, catalog, open, drag, onOpen, onSlots, onPick, onMove, onDrag, onDrop }: {
+function DayColumn({ day, minutes, strength, extras, plyo, locked, looking, finished, saved, recipeId, otherDays, catalog, open, drag, onOpen, onSlots, onPick, onMove, onDrag, onDrop }: {
   day: LockedDay;
   minutes: number;
   strength: boolean;
@@ -377,6 +397,8 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, finished, sav
   plyo: DaySlot | null;
   /** The program is reviewed, so its slots only show. */
   locked: boolean;
+  /** Shown at another level than it's written at, so its slots only show. */
+  looking: boolean;
   /** The shared day it follows is marked finished, not still a draft. */
   finished: boolean;
   /** The program has a saved copy, so a day that doesn't follow a shared one is this split's own. */
@@ -402,6 +424,7 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, finished, sav
   const added = (plyo ? dayMinutes([plyo, ...shown], '') - est : 0) + (slots.length ? extraCount(extras) * EXTRA_MINUTES : 0);
   const sets = shown.reduce((n, s) => n + s.reps.length, 0);
   const source = locked && day.fromDay ? 'Open day' : day.fromDay ? (finished ? 'Finished day' : 'Draft day') : saved || day.fromDay === false ? 'Only in this split' : 'From the old recipe';
+  const fixed = locked || looking;
   const [dropAt, setOver] = useState<number | null>(null);
   const at = drag ? dropAt : null;
 
@@ -457,7 +480,7 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, finished, sav
         {slots.map((s, i) => (
           <li
             key={i}
-            draggable={!locked && open !== i}
+            draggable={!fixed && open !== i}
             onDragStart={(e) => {
               e.dataTransfer.setData('text/plain', '');
               onDrag(i);
@@ -482,7 +505,7 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, finished, sav
               catalog={catalog}
               open={open === i}
               note={open !== i && shown[i].reps.length < s.reps.length ? `was ${s.reps.length} sets` : null}
-              onPress={locked ? undefined : () => onOpen(open === i ? null : i)}
+              onPress={fixed ? undefined : () => onOpen(open === i ? null : i)}
             />
             {open === i && (
               <SlotEditor
@@ -509,7 +532,7 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, finished, sav
       </ul>
 
       {extras.stretch && slots.length > 0 && <CircuitRow circuit={stretchesFor(day)} catalog={catalog} />}
-      <div className={locked ? 'hidden' : 'p-4 pt-2'}>
+      <div className={fixed ? 'hidden' : 'p-4 pt-2'}>
         <button type="button" onClick={() => onPick(null)} className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent-tint text-[15px] font-semibold text-accent-text hover:bg-accent/40">
           <Icon name="plus" size={14} width={3} /> Add slot
         </button>

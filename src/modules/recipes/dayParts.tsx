@@ -83,10 +83,12 @@ export function Pill({ children, onPress, danger, disabled }: { children: ReactN
 export function SlotLine({ slot, index, goalKey, catalog, open, note, onPress }: { slot: DaySlot; /** Its place in the day. */ index: number; goalKey: string; catalog: Catalog; open: boolean; note?: string | null; /** Left out when it's locked: it only shows. */ onPress?: () => void }) {
   const { reps, rest } = targetFor(slot, goalKey, index);
   const { name, group } = slotInfo(slot, catalog);
+  // A variation lights the muscle it trains (Leg Curl: hamstrings), not its whole group.
+  const muscleId = slot.muscleId ?? (slot.familyKey && catalog.exercises.find((e) => e.movement_family_key === slot.familyKey && e.primary_muscle_id)?.primary_muscle_id) ?? null;
   const uniform = reps.every((r) => r === reps[0]);
   return (
     <button type="button" aria-expanded={onPress && open} disabled={!onPress} onClick={onPress} className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left enabled:hover:bg-slate-50">
-      <SlotPicture muscleId={slot.muscleId} group={group} catalog={catalog} />
+      <SlotPicture muscleId={muscleId} group={group} catalog={catalog} />
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold leading-5">{name}</span>
         <span className="block text-[13px] tabular-nums leading-[18px] text-slate-500">
