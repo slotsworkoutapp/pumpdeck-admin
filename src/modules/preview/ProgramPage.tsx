@@ -6,8 +6,8 @@ import { unlockProgram, type Catalog, type ContentSplit, type LockedDay } from '
 import { COVERAGE_GROUPS, coverageStatus, GROUP_LABEL, groupTarget, perGroupSets } from '../../lib/coverage';
 import { dayMinutes, fromLockedSlots, isStrength, isTooLong, slotInfo, type DaySlot } from '../../lib/dayPlans';
 import type { GenDay } from '../../lib/generate';
-import { REGION_GROUPS } from '../../lib/regions';
-import { EXTRA_MINUTES, makeRoom, plyoSlot, stretchesFor, trainsLegs, warmupsFor, type ExtraSlot } from '../../lib/warmups';
+import { REGION_GROUPS, REGION_LABEL } from '../../lib/regions';
+import { EXTRA_MINUTES, makeRoom, plyoSlot, stretchesFor, trainsLegs, warmupsFor, type ExtraCircuit } from '../../lib/warmups';
 import { formatRest } from '../exercises/editor/RestPicker';
 import { CollectionPicture } from '../exercises/pictures';
 import { Pill, SlotEditor, SlotLine, SlotPicture } from '../recipes/dayParts';
@@ -350,23 +350,21 @@ function GroupPanel({ group, days, catalog, onClose }: { group: string; days: Lo
   );
 }
 
-/** Warm-ups or stretches the app would add. They only show. */
-function ExtraRows({ label, slots, catalog }: { label: string; slots: ExtraSlot[]; catalog: Catalog }) {
+/** A warm-up or stretch circuit the app would add. It only shows. */
+function CircuitRow({ circuit, catalog }: { circuit: ExtraCircuit; catalog: Catalog }) {
+  const regions = [...new Set(circuit.regions)];
+  const groups = regions.flatMap((r) => REGION_GROUPS[r]);
   return (
-    <ul aria-label={label} className="bg-selected">
-      {slots.map((s, i) => (
-        <li key={i} className="relative flex min-h-[60px] items-center gap-3 px-4 py-2">
-          <span className="absolute left-[68px] right-0 top-0 h-px bg-slate-200" />
-          <span className="block size-10 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <BodyCrop muscles={catalog.muscles.filter((m) => REGION_GROUPS[s.region].includes(m.group_raw))} side="front" size={38} />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-[15px] font-semibold leading-5">{s.name}</span>
-            <span className="block text-[13px] tabular-nums leading-[18px] text-slate-500">{s.detail}</span>
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="relative flex min-h-[60px] items-center gap-3 bg-selected px-4 py-2">
+      <span className="absolute left-[68px] right-0 top-0 h-px bg-slate-200" />
+      <span className="block size-10 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <BodyCrop muscles={catalog.muscles.filter((m) => groups.includes(m.group_raw))} side="front" size={38} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[15px] font-semibold leading-5">{circuit.name}</span>
+        <span className="block text-[13px] tabular-nums leading-[18px] text-slate-500">{regions.length > 1 ? 'Upper and lower body' : REGION_LABEL[regions[0]]} · {circuit.detail}</span>
+      </span>
+    </div>
   );
 }
 
@@ -431,7 +429,7 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, finished, sav
         </p>
       </div>
 
-      {extras.warmup && <ExtraRows label="Warm-up" slots={warmupsFor(day)} catalog={catalog} />}
+      {extras.warmup && slots.length > 0 && <CircuitRow circuit={warmupsFor(day)} catalog={catalog} />}
       {plyo && (
         <div className="relative flex min-h-[60px] items-center gap-3 bg-selected px-4 py-2">
           <span className="absolute left-[68px] right-0 top-0 h-px bg-slate-200" />
@@ -510,7 +508,7 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, finished, sav
         ))}
       </ul>
 
-      {extras.stretch && <ExtraRows label="Stretch" slots={stretchesFor(day)} catalog={catalog} />}
+      {extras.stretch && slots.length > 0 && <CircuitRow circuit={stretchesFor(day)} catalog={catalog} />}
       <div className={locked ? 'hidden' : 'p-4 pt-2'}>
         <button type="button" onClick={() => onPick(null)} className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent-tint text-[15px] font-semibold text-accent-text hover:bg-accent/40">
           <Icon name="plus" size={14} width={3} /> Add slot

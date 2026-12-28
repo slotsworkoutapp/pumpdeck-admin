@@ -1,7 +1,7 @@
 import type { Catalog, LockedDay, LockedSlot } from './content';
 import type { DaySlot } from './dayPlans';
 import { slotMinutes } from './generate';
-import { REGION_LABEL, type BodyRegion } from './regions';
+import type { BodyRegion } from './regions';
 
 // The warm-ups, stretches and plyometrics the app adds when someone asks for them
 // (slots-app generator/build.ts, withExtras; keep the two the same). A warm-up
@@ -14,7 +14,8 @@ const WARMUPS = 2;
 const STRETCHES = 4;
 const UPPER = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms'];
 
-export interface ExtraSlot { region: BodyRegion; name: string; detail: string }
+/** Several warm-ups, or several stretches, as the one row the app shows (slots-app circuit.ts). */
+export interface ExtraCircuit { name: string; regions: BodyRegion[]; detail: string }
 
 /** One set off for each extra (warm-up, stretch, plyometrics) while the day runs past
     the time picked: from the last slot with 3 or more sets, never the day's
@@ -43,11 +44,11 @@ function regionsFor(day: LockedDay, count: number): BodyRegion[] {
   return Array.from({ length: count }, (_, i) => (upper && lower && i >= count / 2 ? 'lower' : one));
 }
 
-export const warmupsFor = (day: LockedDay): ExtraSlot[] =>
-  day.slots.length ? regionsFor(day, WARMUPS).map((region) => ({ region, name: `${REGION_LABEL[region]} warm-up`, detail: '2 × 10 · 30 sec rest' })) : [];
+/** The warm-ups as one circuit, no rest between them: 2 rounds. */
+export const warmupsFor = (day: LockedDay): ExtraCircuit => ({ name: 'Warm-up circuit', regions: regionsFor(day, WARMUPS), detail: `${WARMUPS} exercises · 2 rounds` });
 
-export const stretchesFor = (day: LockedDay): ExtraSlot[] =>
-  day.slots.length ? regionsFor(day, STRETCHES).map((region) => ({ region, name: `${REGION_LABEL[region]} stretch`, detail: '30 sec hold' })) : [];
+/** The stretches as one circuit, once through, a minute each. */
+export const stretchesFor = (day: LockedDay): ExtraCircuit => ({ name: 'Stretch circuit', regions: regionsFor(day, STRETCHES), detail: `${STRETCHES} exercises · 1 min each` });
 
 /** Training for athleticism: every day with a legs slot opens, after any
     warm-ups, with a slot for the Plyometrics collection, and the person picks
