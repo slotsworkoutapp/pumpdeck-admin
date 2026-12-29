@@ -25,7 +25,7 @@ export default function SlotPicker({ title, catalog, current, variations, onPick
   return (
     <SidePanel title={title} onClose={onClose}>
         <div className="px-4 pb-3">
-          <Segmented label="Kind of slot" value={tab} onChange={setTab} options={[{ value: 'muscle', label: 'Muscles' }, { value: 'variation', label: 'Variations' }]} />
+          <Segmented label="Kind of slot" value={tab} onChange={setTab} options={[{ value: 'muscle', label: 'Muscles' }, { value: 'variation', label: 'Movements' }]} />
         </div>
         <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 pb-12">
           {tab === 'muscle' ? (
@@ -61,8 +61,8 @@ export default function SlotPicker({ title, catalog, current, variations, onPick
                 autoFocus
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search variations"
-                aria-label="Search variations"
+                placeholder="Search movements"
+                aria-label="Search movements"
                 className="rounded-2xl bg-slate-100 px-4 py-3 text-[17px] outline-none placeholder:text-slate-400 focus:ring-[1.5px] focus:ring-accent"
               />
               {GROUP_ORDER.map((g) => {
@@ -78,7 +78,7 @@ export default function SlotPicker({ title, catalog, current, variations, onPick
                   </section>
                 ) : null;
               })}
-              {families.length === 0 && <p className="text-[15px] text-slate-500">No variation matches “{search}”.</p>}
+              {families.length === 0 && <p className="text-[15px] text-slate-500">No movement matches “{search}”.</p>}
             </>
           )}
         </div>

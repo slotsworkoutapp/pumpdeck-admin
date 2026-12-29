@@ -4,10 +4,10 @@ import { EquipmentPicture, Icon, Row, RowGroup, SheetBar, SwitchRow, Tile, type 
 import { BodyCrop, GroupCrop } from '../../../components/BodyCrop';
 import { BODY_REGIONS, REGION_GROUPS, REGION_LABEL, regionOf } from '../../../lib/regions';
 import { GROUP_ORDER } from '../../../lib/bodymap';
-import type { Catalog, ContentMuscle } from '../../../lib/content';
+import { kindsOf, type Catalog, type ContentMuscle } from '../../../lib/content';
 import { showsUnderMuscles } from '../../../lib/filing';
 import { iconEmoji } from '../../../lib/collectionStyle';
-import { cap, collectionsOf, familiesFor, isStretchy, KINDS, kindOf, membersOf, primariesOf, toggled, togglePrimary, toggleRegion, toggleTagged, TYPES, withKind, type Form, type SetForm } from './form';
+import { cap, collectionsOf, familiesFor, isStretchy, isMixed, KINDS, membersOf, primariesOf, toggled, toggleGroup, toggleKind, togglePrimary, toggleRegion, toggleTagged, TYPES, type Form, type SetForm } from './form';
 import { RestPicker } from './RestPicker';
 
 // The editor's pick pages, as in the app: each row opens one, sliding in from
@@ -25,7 +25,7 @@ const TITLES: Record<Page, string> = {
   secondary: 'Secondary muscles',
   tagged: 'Muscles',
   collection: 'Collection',
-  variation: 'Variation',
+  variation: 'Movement',
 };
 
 /** The app's names for the equipment values. */
@@ -89,7 +89,12 @@ function Body({ page, form, setForm, catalog, posters, exerciseId, back }: Props
     case 'type':
       return <Choices options={TYPES} value={form.type_raw} onPick={(v) => { put({ type_raw: v }); back(); }} />;
     case 'kind':
-      return <Choices options={KINDS} value={kindOf(form)} onPick={(v) => { setForm((f) => withKind(f, v)); back(); }} />;
+      return (
+        <>
+          <Intro>Pick all that fit.</Intro>
+          <Choices options={KINDS} value={kindsOf(form)} onPick={(v) => setForm((f) => toggleKind(f, v))} />
+        </>
+      );
     case 'equipment':
       return (
         <>
@@ -139,7 +144,7 @@ function Body({ page, form, setForm, catalog, posters, exerciseId, back }: Props
 
 type Option = { value: string; label: string; detail?: string; icon?: IconName; picture?: ReactNode };
 
-function Choices({ options, value, onPick }: { options: readonly Option[]; value: string | null; onPick: (v: string) => void }) {
+function Choices({ options, value, onPick }: { options: readonly Option[]; value: string | string[] | null; onPick: (v: string) => void }) {
   return (
     <RowGroup>
       {options.map((o) => (
@@ -148,7 +153,7 @@ function Choices({ options, value, onPick }: { options: readonly Option[]; value
           title={o.label}
           subtitle={o.detail}
           leading={o.picture ?? (o.icon && <Icon name={o.icon} size={22} className="text-accent-text" />)}
-          trailing={o.value === value && <Icon name="check" size={18} width={2.5} className="text-accent-text" />}
+          trailing={(Array.isArray(value) ? value.includes(o.value) : o.value === value) && <Icon name="check" size={18} width={2.5} className="text-accent-text" />}
           chevron={false}
           onPress={() => onPick(o.value)}
         />
@@ -223,9 +228,15 @@ function Tagged({ form, setForm, catalog }: { form: Form; setForm: SetForm; cata
     GROUP_ORDER.filter((g) => g === 'legs' || g === 'back' || form.secondary_muscle_ids.some((id) => catalog.musclesById.get(id)?.group_raw === g)),
   );
   const region = regionOf(form.primary_groups_raw);
+  // Also a workout: its exact muscles are its primary and secondary ones.
+  const mixed = isMixed(form);
   return (
     <>
-      <Intro>Most warm-ups and stretches are upper or lower body. Or choose body parts, or for legs and back, the exact muscles.</Intro>
+      <Intro>
+        {mixed
+          ? 'The part of the body it gets ready or loosens. Leave it empty to use its own muscles.'
+          : 'Most warm-ups and stretches are upper or lower body. Or choose body parts, or for legs and back, the exact muscles.'}
+      </Intro>
       <section className="flex flex-col gap-2">
         <h2 className="text-[17px] font-semibold">Upper or lower body</h2>
         <Grid>
@@ -249,17 +260,19 @@ function Tagged({ form, setForm, catalog }: { form: Form; setForm: SetForm; cata
               picture={<GroupCrop group={g} muscles={catalog.muscles} size={36} />}
               name={cap(g)}
               on={form.primary_groups_raw.includes(g)}
-              onPress={() => setForm((f) => ({ ...f, primary_muscle_id: null, primary_groups_raw: toggled(f.primary_groups_raw, g) }))}
+              onPress={() => setForm((f) => toggleGroup(f, g))}
             />
           ))}
         </Grid>
       </section>
-      <Muscles
-        catalog={catalog}
-        groups={shown}
-        selected={form.secondary_muscle_ids}
-        onToggle={(id) => setForm((f) => toggleTagged(f, id, catalog))}
-      />
+      {!mixed && (
+        <Muscles
+          catalog={catalog}
+          groups={shown}
+          selected={form.secondary_muscle_ids}
+          onToggle={(id) => setForm((f) => toggleTagged(f, id, catalog))}
+        />
+      )}
     </>
   );
 }
@@ -332,10 +345,10 @@ function Variations({ form, catalog, posters, exerciseId, onPick }: { form: Form
   const families = [...familiesFor(catalog, form)].sort((a, b) => a.display_name.localeCompare(b.display_name));
   return (
     <>
-      <Intro>Different versions of the same movement. A program can hold the variation, and people pick which version each time they train.</Intro>
+      <Intro>A movement is a group of similar exercises: the different ways to do it. A program can hold the movement, and people pick which version each time they train.</Intro>
       <div className="flex flex-col gap-2">
-        <VariationCard title="None" detail="Not part of a variation" on={!form.movement_family_key} onPress={() => onPick(null)} />
-        <h2 className="pt-4 text-[15px] font-semibold text-slate-500">{muscle ? `${muscle} variations` : 'Variations'}</h2>
+        <VariationCard title="None" detail="Not part of a movement" on={!form.movement_family_key} onPress={() => onPick(null)} />
+        <h2 className="pt-4 text-[15px] font-semibold text-slate-500">{muscle ? `${muscle} movements` : 'Movements'}</h2>
         {families.map((f) => {
           const members = membersOf(catalog, f.key, exerciseId);
           return (

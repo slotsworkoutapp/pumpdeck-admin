@@ -219,11 +219,11 @@ export default function RecipeEditor() {
               </div>
               <GroupMap group={slotGroup(s)} className="size-8 shrink-0 object-contain" />
               <div className="w-28">
-                <SelectField value={s.slot_kind} onChange={(v) => setSlot(i, { slot_kind: v as ContentSlot['slot_kind'] })} options={[{ value: 'muscle', label: 'Muscle' }, { value: 'variation', label: 'Variation' }]} />
+                <SelectField value={s.slot_kind} onChange={(v) => setSlot(i, { slot_kind: v as ContentSlot['slot_kind'] })} options={[{ value: 'muscle', label: 'Muscle' }, { value: 'variation', label: 'Movement' }]} />
               </div>
               <div className="flex-1">
                 {s.slot_kind === 'variation' ? (
-                  <SelectField value={s.family_key ?? ''} onChange={(v) => setSlot(i, { family_key: v || null })} options={familyOptions} placeholder="— pick a variation —" />
+                  <SelectField value={s.family_key ?? ''} onChange={(v) => setSlot(i, { family_key: v || null })} options={familyOptions} placeholder="— pick a movement —" />
                 ) : (
                   <SelectField value={s.muscle_id ?? ''} onChange={(v) => setSlot(i, { muscle_id: v || null })} options={muscleOptions} placeholder="— pick a muscle —" />
                 )}

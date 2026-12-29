@@ -19,11 +19,11 @@ export default function VariationsList() {
     <div className="p-6">
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Variations</h1>
-          <p className="text-sm text-slate-500">{families.length} movement families</p>
+          <h1 className="text-2xl font-bold text-slate-900">Movements</h1>
+          <p className="text-sm text-slate-500">{families.length} movements</p>
         </div>
         <Link to="/variations/new" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:opacity-90">
-          + New variation
+          + New movement
         </Link>
       </div>
 

@@ -59,10 +59,10 @@ export interface ContentExercise {
   name: string;
   type_raw: string;
   kind_raw: string;
-  /// A second kind this is ALSO offered as, or null. A hip-flexor stretch
-  /// belongs before squats and after them; nothing else combines usefully,
-  /// which is why the form offers one pairing rather than a free choice.
+  /// What else it's used as, or null: any mix of workout, warm-up and stretch,
+  /// saved in that order (so kind_raw is 'normal' whenever a workout is one).
   also_kind_raw: string | null;
+  third_kind_raw: string | null;
   primary_muscle_id: string | null;
   /// The exercise's collection — a `group_raw='focus'` muscle row (Mobility,
   /// Plyometrics, Conditioning). Independent of `primary_muscle_id`: a Burpee
@@ -102,6 +102,10 @@ export interface Catalog {
   musclesById: Map<string, ContentMuscle>;
   familiesByKey: Map<string, ContentFamily>;
 }
+
+/** Everything it's used as: 'normal' (a workout), 'warmup', 'cooldown' (a stretch). */
+export const kindsOf = (e: Pick<ContentExercise, 'kind_raw' | 'also_kind_raw' | 'third_kind_raw'>): string[] =>
+  [e.kind_raw, e.also_kind_raw, e.third_kind_raw].filter((k): k is string => !!k);
 
 /** Only ever a slot, so no exercise is filed in it: a whole group ("group.chest"), or a variation made of others (Chest Press). */
 export const isSlotOnly = (f: ContentFamily) => f.key.startsWith('group.') || !!f.includes?.length;

@@ -4,7 +4,7 @@ import VariationEditor from './VariationEditor';
 
 export const variationsModule: AdminModule = {
   id: 'variations',
-  label: 'Variations',
+  label: 'Movements',
   icon: <StackIcon />,
   hidden: true, // reached by clicking a variation in the Exercises tree
   routes: [

@@ -68,7 +68,7 @@ export function validateCatalog(c: Catalog): Issue[] {
       // retired one ships a variation the app can't resolve, which is the same
       // failure as pointing at one that never existed.
       if (!enabledFamilyKeys.has(e.movement_family_key)) {
-        issues.push({ severity: 'error', entity: e.name, message: `References unknown or retired family "${e.movement_family_key}".` });
+        issues.push({ severity: 'error', entity: e.name, message: `References unknown or retired movement "${e.movement_family_key}".` });
       }
       familyMemberCount.set(e.movement_family_key, (familyMemberCount.get(e.movement_family_key) ?? 0) + 1);
     }
@@ -108,7 +108,7 @@ export function validateCatalog(c: Catalog): Issue[] {
     // "no exercises" here is expected, not a problem.
     if (isSlotOnly(f)) continue;
     if ((familyMemberCount.get(f.key) ?? 0) === 0) {
-      issues.push({ severity: 'warning', entity: f.display_name, message: `Family "${f.key}" has no exercises.` });
+      issues.push({ severity: 'warning', entity: f.display_name, message: `Movement "${f.key}" has no exercises.` });
     }
   }
 

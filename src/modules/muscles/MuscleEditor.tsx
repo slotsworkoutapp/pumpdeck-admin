@@ -169,7 +169,7 @@ function Editor({ muscle, startAs, catalog }: { muscle: ContentMuscle | null; st
                 <SelectRow
                   title="Grouped by"
                   value={form.groups_by ?? 'variation'}
-                  options={[{ value: 'variation', label: 'Variation' }, { value: 'muscle', label: 'Muscle' }]}
+                  options={[{ value: 'variation', label: 'Movement' }, { value: 'muscle', label: 'Muscle' }]}
                   onChange={(groups_by) => put({ groups_by })}
                 />
                 <SwitchRow

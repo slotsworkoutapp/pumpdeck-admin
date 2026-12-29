@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../../components/appUi';
 import { GROUP_ORDER } from '../../lib/bodymap';
-import { equipmentLabel, useCatalog, type Catalog, type ContentExercise } from '../../lib/content';
+import { kindsOf, equipmentLabel, useCatalog, type Catalog, type ContentExercise } from '../../lib/content';
 import { ownCollection } from '../../lib/filing';
 import { BODY_REGIONS, REGION_GROUPS, REGION_LABEL, regionOf, type BodyRegion } from '../../lib/regions';
 import { Segmented } from '../recipes/dayParts';
@@ -14,18 +14,18 @@ import { validateCatalog } from './validate';
 
 /// Always exactly one, never "all": a workout, a warm-up and a stretch are
 /// unrelated things, not one useful list. 'cooldown' shows as Stretch, as in
-/// the app. 'both' isn't a fourth kind but a narrowing: an exercise tagged as
-/// both already shows under Warm-up and under Stretch, and this is the only
-/// way to see which ones those are.
-type Kind = 'normal' | 'warmup' | 'cooldown' | 'warmup+cooldown';
+/// the app. 'several' isn't a fourth kind but a narrowing: an exercise used as
+/// two or three already shows under each, and this is the only way to see
+/// which ones those are.
+type Kind = 'normal' | 'warmup' | 'cooldown' | 'several';
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'normal', label: 'Workout' },
   { value: 'warmup', label: 'Warm-up' },
   { value: 'cooldown', label: 'Stretch' },
-  { value: 'warmup+cooldown', label: 'Warm-up & stretch' },
+  { value: 'several', label: 'More than one' },
 ];
-const isKind = (e: ContentExercise, kind: Kind) => (kind === 'warmup+cooldown' ? !!e.also_kind_raw : e.kind_raw === kind || e.also_kind_raw === kind);
-const KIND_WORD: Record<string, string> = { warmup: 'Warm-up', cooldown: 'Stretch' };
+const isKind = (e: ContentExercise, kind: Kind) => (kind === 'several' ? !!e.also_kind_raw : kindsOf(e).includes(kind));
+const KIND_WORD: Record<string, string> = { normal: 'Workout', warmup: 'Warm-up', cooldown: 'Stretch' };
 
 /** Where you were, for when you come back from editing one. */
 const place: { kind: Kind; filing: string | null; query: string; scroll: number } = { kind: 'normal', filing: null, query: '', scroll: 0 };
@@ -85,7 +85,7 @@ export default function ExercisesList() {
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
           aria-label="Search exercises"
-          placeholder="Search by name, muscle, variation or equipment"
+          placeholder="Search by name, muscle, movement or equipment"
           className="min-w-0 flex-1 bg-transparent text-[17px] outline-none placeholder:text-slate-400"
         />
         {query && (
@@ -147,8 +147,9 @@ function filingsOf(catalog: Catalog, kind: Kind): { value: string; label: string
     // A collection's own exercise isn't under its muscles (ExerciseTree).
     if (ownCollection(e, catalog)) continue;
     const muscle = e.primary_muscle_id && catalog.musclesById.get(e.primary_muscle_id);
-    if (muscle) has.add(muscle.group_raw);
-    else {
+    // As a warm-up or stretch, the body areas it's filed under say more than its muscle.
+    if (muscle && (kind === 'normal' || !e.primary_groups_raw?.length)) has.add(muscle.group_raw);
+    else if (kind !== 'normal') {
       const region = regionOf(e.primary_groups_raw);
       if (region) has.add(region);
       // An upper body stretch shows under Chest too.
@@ -167,8 +168,8 @@ function filingsOf(catalog: Catalog, kind: Kind): { value: string; label: string
 function whereFiled(e: ContentExercise, catalog: Catalog): string[] {
   const region = regionOf(e.primary_groups_raw);
   return [
-    KIND_WORD[e.kind_raw],
-    e.also_kind_raw && KIND_WORD[e.also_kind_raw],
+    // A plain workout exercise doesn't need saying.
+    ...(e.kind_raw === 'normal' && !e.also_kind_raw ? [] : kindsOf(e).map((k) => KIND_WORD[k])),
     e.primary_muscle_id && catalog.musclesById.get(e.primary_muscle_id)?.name,
     !e.primary_muscle_id && (region ? REGION_LABEL[region as BodyRegion] : e.primary_groups_raw?.map(cap).join(', ')),
     e.collection_id && catalog.musclesById.get(e.collection_id)?.name,
@@ -237,7 +238,7 @@ function MoreMenu() {
         <div className="absolute right-0 top-[52px] z-20 w-48 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 shadow-lg">
           <Link to="/muscles/new" className={item}>New muscle</Link>
           <Link to="/muscles/new?collection" className={item}>New collection</Link>
-          <Link to="/variations/new" className={item}>New variation</Link>
+          <Link to="/variations/new" className={item}>New movement</Link>
         </div>
       )}
     </div>

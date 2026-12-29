@@ -6,7 +6,7 @@ import { useCatalog, type Catalog, type ContentMuscle } from '../../lib/content'
 import { EquipmentPicture, Row, RowGroup, RowValue, Section, SheetBar, SwitchRow } from '../../components/appUi';
 import { BodyCrop } from '../../components/BodyCrop';
 import { REGION_LABEL, regionOf } from '../../lib/regions';
-import { blank, cap, hasRest, isAnswered, isFiled, isStretchy, KINDS, kindOf, membersOf, primariesOf, toRow, TYPES, type Form, type SetForm } from './editor/form';
+import { blank, cap, hasRest, isAnswered, isFiled, isMixed, isStretchy, kindLabel, membersOf, primariesOf, toRow, TYPES, type Form, type SetForm } from './editor/form';
 import MediaBlock from './editor/MediaBlock';
 import PickPages, { EQUIPMENT, Poster, type Page } from './editor/PickPages';
 import { formatRest } from './editor/RestPicker';
@@ -114,8 +114,10 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
   const primaries = muscles(primariesOf(form));
   const secondaries = muscles(form.secondary_muscle_ids);
   const region = regionOf(form.primary_groups_raw);
-  const taggedNames = [...(region ? [REGION_LABEL[region]] : form.primary_groups_raw.map(cap)), ...secondaries.map((m) => m.name)].join(', ');
-  const taggedMuscles = [...catalog.muscles.filter((m) => form.primary_groups_raw.includes(m.group_raw)), ...secondaries];
+  const areaNames = region ? REGION_LABEL[region] : form.primary_groups_raw.map(cap).join(', ');
+  const areaMuscles = catalog.muscles.filter((m) => form.primary_groups_raw.includes(m.group_raw));
+  const taggedNames = [areaNames, ...secondaries.map((m) => m.name)].filter(Boolean).join(', ');
+  const taggedMuscles = [...areaMuscles, ...secondaries];
   const family = form.movement_family_key;
   const members = family ? membersOf(catalog, family, id) : [];
   const needsHome = isNew && !isFiled(form);
@@ -152,7 +154,7 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
           <Section title="How it's done">
             <RowGroup>
               <Row title="Logged as" trailing={<RowValue value={TYPES.find((t) => t.value === form.type_raw)?.label} required={isNew} />} onPress={() => openPage('type')} />
-              <Row title="Used as" trailing={<RowValue value={KINDS.find((k) => k.value === kindOf(form))?.label} required={isNew} />} onPress={() => openPage('kind')} />
+              <Row title="Used as" trailing={<RowValue value={kindLabel(form)} required={isNew} />} onPress={() => openPage('kind')} />
               <Row
                 title="Equipment"
                 trailing={
@@ -181,7 +183,7 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
             title="Filed under"
             note={
               cleared && !family
-                ? `${catalog.familiesByKey.get(cleared)?.display_name ?? cleared} isn't a ${primaries[0]?.name ?? 'muscle'} variation, so it was removed. Pick another, or leave it out.`
+                ? `${catalog.familiesByKey.get(cleared)?.display_name ?? cleared} isn't a ${primaries[0]?.name ?? 'muscle'} movement, so it was removed. Pick another, or leave it out.`
                 : cardio
                   ? "Cardio isn't tied to a muscle. It's tracked by time and distance, and doesn't count toward muscle volume."
                   : null
@@ -205,6 +207,14 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
                   onPress={() => openPage('secondary')}
                 />
               )}
+              {isMixed(form) && !cardio && (
+                <Row
+                  title={form.third_kind_raw ? 'Warms up and stretches' : form.also_kind_raw === 'warmup' ? 'Warms up' : 'Stretches'}
+                  subtitle={areaNames}
+                  trailing={region ? <MusclePicture muscles={areaMuscles} side="front" /> : areaNames ? <MusclePictures muscles={areaMuscles} /> : <RowValue />}
+                  onPress={() => openPage('tagged')}
+                />
+              )}
               {stretchy && (
                 <Row
                   title="Muscles"
@@ -223,7 +233,7 @@ function Editor({ id, initial, catalog }: { id: string | null; initial: Form; ca
                   warm-ups and stretches are filed and slotted by group. */}
               {!stretchy && (!cardio || family) && (
                 <Row
-                  title="Variation"
+                  title="Movement"
                   subtitle={family ? (catalog.familiesByKey.get(family)?.display_name ?? family) : null}
                   trailing={
                     family ? (

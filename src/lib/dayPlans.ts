@@ -77,7 +77,7 @@ export function slotInfo(s: { familyKey: string | null; muscleId: string | null 
   }
   if (s.familyKey) {
     const f = catalog.familiesByKey.get(s.familyKey);
-    return { name: f?.display_name ?? s.familyKey, group: f?.muscle_group_raw ?? null, kind: 'Variation' };
+    return { name: f?.display_name ?? s.familyKey, group: f?.muscle_group_raw ?? null, kind: 'Movement' };
   }
   const m = catalog.musclesById.get(s.muscleId ?? '');
   return { name: m?.name ?? 'Missing muscle', group: m?.group_raw ?? null, kind: 'Muscle' };

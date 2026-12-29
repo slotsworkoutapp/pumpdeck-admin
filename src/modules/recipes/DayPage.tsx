@@ -170,7 +170,7 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
             <p className="rounded-2xl bg-amber-50 px-4 py-3 text-[15px] text-amber-800">
               {changed.some((m) => JSON.stringify(days[m].slots) !== JSON.stringify(saved[m].slots))
                 ? 'Saving changes this day in the app, in every program that follows it.'
-                : 'Saving changes Variations for this day, in every program that follows it.'}
+                : 'Saving changes Movements for this day, in every program that follows it.'}
             </p>
           )}
 

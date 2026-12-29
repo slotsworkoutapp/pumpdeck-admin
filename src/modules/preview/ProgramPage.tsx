@@ -363,7 +363,7 @@ function GroupPanel({ group, days, catalog, onClose }: { group: string; days: Lo
           </RowGroup>
         </Section>
         {families.length > 0 && (
-          <Section title="Sets by variation" note="Tap one to see its exercises.">
+          <Section title="Sets by movement" note="Tap one to see its exercises.">
             <RowGroup>
               {families.map((f) => (
                 <details key={f.key} className="group/f">

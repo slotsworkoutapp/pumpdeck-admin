@@ -24,7 +24,7 @@ export default function VariationEditor() {
   if (error || !catalog) return <div className="p-8 text-red-600">Failed to load: {error}</div>;
   // The "new" route has no `:key`.
   const family = key ? catalog.familiesByKey.get(key) : null;
-  if (family === undefined) return <div className="p-8 text-slate-500">This variation doesn't exist any more.</div>;
+  if (family === undefined) return <div className="p-8 text-slate-500">This movement doesn't exist any more.</div>;
   return <Editor key={key ?? 'new'} family={family} catalog={catalog} />;
 }
 
@@ -48,9 +48,9 @@ function Editor({ family, catalog }: { family: ContentFamily | null; catalog: Ca
     const group = form.muscle_group_raw;
     // Chest and Shoulders both have a "Press", so only the same group clashes.
     if (catalog.families.some((f) => f.key !== family?.key && !f.key.startsWith('group.') && f.muscle_group_raw === group && f.display_name.trim().toLowerCase() === name.toLowerCase())) {
-      return setError(`${group ? cap(group) : 'This list'} already has a variation called "${name}".`);
+      return setError(`${group ? cap(group) : 'This list'} already has a movement called "${name}".`);
     }
-    if (family?.enabled && !form.enabled && !family.includes && members.length && !confirm(`Turn off ${name}? ${members.length === 1 ? '1 exercise is' : `${members.length} exercises are`} still in it, and new accounts would get ${members.length === 1 ? 'it' : 'them'} without a variation.`)) return;
+    if (family?.enabled && !form.enabled && !family.includes && members.length && !confirm(`Turn off ${name}? ${members.length === 1 ? '1 exercise is' : `${members.length} exercises are`} still in it, and new accounts would get ${members.length === 1 ? 'it' : 'them'} without a movement.`)) return;
     const fields = { ...form, display_name: name };
     setSaving(true);
     const table = supabase.from('content_families');
@@ -87,7 +87,7 @@ function Editor({ family, catalog }: { family: ContentFamily | null; catalog: Ca
   return (
     <div className="flex h-full flex-col">
       <SheetBar
-        title={family?.display_name ?? 'New variation'}
+        title={family?.display_name ?? 'New movement'}
         closeIcon="back"
         onClose={() => leave('/exercises')}
         actionLabel={saving ? 'Saving…' : 'Save'}
@@ -100,7 +100,7 @@ function Editor({ family, catalog }: { family: ContentFamily | null; catalog: Ca
 
           {form.muscle_group_raw && <div className="grid place-items-center"><GroupCrop group={form.muscle_group_raw} muscles={catalog.muscles} size={128} /></div>}
 
-          <Section title="Name" note="A variation is one movement done different ways, like Incline Press with a barbell, dumbbells or a machine.">
+          <Section title="Name" note="A movement is a group of similar exercises: the different ways to do it, like Incline Press with a barbell, dumbbells or a machine.">
             <RowGroup>
               <TextRow label="Name" value={form.display_name} placeholder="Incline Press" onChange={(display_name) => put({ display_name })} strong />
               <SelectRow
@@ -117,12 +117,12 @@ function Editor({ family, catalog }: { family: ContentFamily | null; catalog: Ca
           </RowGroup>
 
           {family && (
-            <Section title={`Exercises ${members.length}`} note={family.includes ? `Only for slots: it takes any exercise in ${family.includes.map((k) => catalog.familiesByKey.get(k)?.display_name ?? k).join(', ')}.` : members.length ? 'To add or remove one, change the variation on that exercise.' : null}>
+            <Section title={`Exercises ${members.length}`} note={family.includes ? `Only for slots: it takes any exercise in ${family.includes.map((k) => catalog.familiesByKey.get(k)?.display_name ?? k).join(', ')}.` : members.length ? 'To add or remove one, change the movement on that exercise.' : null}>
               <ExerciseCards exercises={members} catalog={catalog} onOpen={(id) => leave(`/exercises/${id}`)} />
             </Section>
           )}
 
-          {family && <RowGroup><Row title="Delete variation" destructive chevron={false} onPress={() => !saving && remove()} /></RowGroup>}
+          {family && <RowGroup><Row title="Delete movement" destructive chevron={false} onPress={() => !saving && remove()} /></RowGroup>}
         </div>
       </div>
     </div>

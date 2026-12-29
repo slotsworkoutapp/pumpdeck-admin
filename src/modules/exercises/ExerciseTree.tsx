@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Icon } from '../../components/appUi';
-import { equipmentLabel, type Catalog, type ContentExercise } from '../../lib/content';
+import { kindsOf, equipmentLabel, type Catalog, type ContentExercise } from '../../lib/content';
 import { ownCollection } from '../../lib/filing';
 import { BODY_REGIONS, REGION_GROUPS, REGION_LABEL, regionOf, type BodyRegion } from '../../lib/regions';
 import { BodyCrop } from '../../components/BodyCrop';
@@ -42,14 +42,12 @@ export default function ExerciseTree({
     // the exercises up front.
     const focusID = groupFilter?.startsWith('focus:') ? groupFilter.slice(6) : null;
     const source = catalog.exercises.filter((e) => {
-      // The pair is a narrowing, not a kind: only exercises carrying a second
-      // kind at all. Checked before the rule below, which would otherwise never
-      // match a compound value against a single column.
-      if (kindFilter === 'warmup+cooldown') {
+      // A narrowing, not a kind: only exercises used as more than one.
+      if (kindFilter === 'several') {
         if (!e.also_kind_raw) return false;
-      } else if (kindFilter && e.kind_raw !== kindFilter && e.also_kind_raw !== kindFilter) {
+      } else if (kindFilter && !kindsOf(e).includes(kindFilter)) {
         // `isAvailable(as:)` in the app: an exercise offered as two kinds
-        // answers to both, so a Warm-up & Stretch shows under either filter.
+        // answers to both, so it shows under either filter.
         return false;
       }
       if (focusID) return e.collection_id === focusID;
@@ -64,7 +62,10 @@ export default function ExerciseTree({
       // Otherwise a muscle files it anatomically, or failing that its
       // collection. Only what has neither lands in "other".
       const own = ownCollection(e, catalog);
-      const anatomical = !own && e.primary_muscle_id ? catalog.musclesById.get(e.primary_muscle_id) : undefined;
+      // Its body areas are where a warm-up or stretch files, so a workout that's
+      // also a warm-up is under its muscle here and under its areas there.
+      const byArea = kindFilter !== 'normal' && !!e.primary_groups_raw?.length;
+      const anatomical = !own && !byArea && e.primary_muscle_id ? catalog.musclesById.get(e.primary_muscle_id) : undefined;
       const collection = !anatomical && e.collection_id ? catalog.musclesById.get(e.collection_id) : undefined;
       const m = anatomical ?? collection;
 
@@ -80,7 +81,7 @@ export default function ExerciseTree({
       //
       // One filed as upper, lower or full body gets that one heading instead
       // of a copy under each of its seven or so groups.
-      const groupFiled = !own && !anatomical && !!e.primary_groups_raw?.length;
+      const groupFiled = !own && byArea;
       const region = groupFiled ? regionOf(e.primary_groups_raw) : null;
       const filedGroups = groupFiled
         ? region ? [region] : e.primary_groups_raw!
@@ -182,7 +183,7 @@ export default function ExerciseTree({
                   )}
                   {m.families.map((f) => (
                     <div key={f.key}>
-                      <button type="button" onClick={() => onOpenVariation(f.key)} aria-label={`Edit the ${f.name} variation`} className="group flex w-full items-center gap-2 px-4 pb-1 pt-2.5 text-left text-[13px] text-slate-500 hover:text-accent-text">
+                      <button type="button" onClick={() => onOpenVariation(f.key)} aria-label={`Edit the ${f.name} movement`} className="group flex w-full items-center gap-2 px-4 pb-1 pt-2.5 text-left text-[13px] text-slate-500 hover:text-accent-text">
                         <span className="font-semibold">{f.name}</span>
                         <span className="tabular-nums">{f.exercises.length}</span>
                         {catalog.familiesByKey.get(f.key)?.enabled === false && <Off />}
@@ -192,7 +193,7 @@ export default function ExerciseTree({
                     </div>
                   ))}
                   {/* Beside the variations, not part of the last one. */}
-                  {m.loose.length > 0 && m.families.length > 0 && <p className="px-4 pb-1 pt-2.5 text-[13px] font-semibold text-slate-500">No variation</p>}
+                  {m.loose.length > 0 && m.families.length > 0 && <p className="px-4 pb-1 pt-2.5 text-[13px] font-semibold text-slate-500">No movement</p>}
                   {m.loose.map((e) => <ExerciseRow key={e.id} e={e} catalog={catalog} poster={posters.get(e.id)} onOpen={onOpen} />)}
                 </div>
               ))}

@@ -1,4 +1,4 @@
-import { isSlotOnly, type Catalog, type ContentExercise, type ContentMuscle } from '../../../lib/content';
+import { isSlotOnly, kindsOf, type Catalog, type ContentExercise, type ContentMuscle } from '../../../lib/content';
 import { REGION_GROUPS, regionOf, type BodyRegion } from '../../../lib/regions';
 
 // The exercise editor's working copy and its rules, apart from how it looks.
@@ -13,6 +13,7 @@ export const blank: Form = {
   type_raw: '',
   kind_raw: '',
   also_kind_raw: null,
+  third_kind_raw: null,
   primary_muscle_id: null,
   primary_group_raw: null,
   primary_groups_raw: [],
@@ -42,24 +43,32 @@ export const TYPES = [
   { value: 'cardio', label: 'Distance & time', detail: 'Intervals: how far and how long', icon: 'route' },
 ] as const;
 
-/// The fourth is a PAIR — kind warmup, also cooldown — because an exercise can
-/// be offered as two kinds and this is the only combination anyone performs: a
-/// hip-flexor stretch belongs before squats and after them.
+/// Any mix of these: jumping jacks are conditioning and a warm-up.
 export const KINDS = [
   { value: 'normal', label: 'Workout', detail: 'With your working sets', icon: 'dumbbell' },
   { value: 'warmup', label: 'Warm-up', detail: 'Before your working sets', icon: 'flame' },
   { value: 'cooldown', label: 'Stretch', detail: 'After your working sets', icon: 'stretch' },
-  { value: 'both', label: 'Warm-up & stretch', detail: 'Before and after', icon: 'repeat' },
 ] as const;
 
-export const kindOf = (f: Form) => (f.kind_raw === 'warmup' && f.also_kind_raw === 'cooldown' ? 'both' : f.kind_raw);
+/// "Workout & warm-up", as the app's row says it.
+export function kindLabel(f: Form): string | undefined {
+  const names = KINDS.filter((k) => kindsOf(f).includes(k.value)).map((k) => k.label);
+  return names.length === 3 ? 'All three' : names.map((n, i) => (i ? n.toLowerCase() : n)).join(' & ') || undefined;
+}
 
-/// Any single kind clears the second one, or switching away from the pair
-/// would leave a stray "also" behind.
-export const withKind = (f: Form, kind: string): Form =>
-  kind === 'both' ? { ...f, kind_raw: 'warmup', also_kind_raw: 'cooldown' } : { ...f, kind_raw: kind, also_kind_raw: null };
+/// Ticks or unticks one. The last one stays, since an exercise is always
+/// something, and they're kept in order: workout, warm-up, stretch.
+export function toggleKind(f: Form, kind: string): Form {
+  const on = toggled(kindsOf(f), kind);
+  const [main, also, third] = KINDS.map((k) => k.value as string).filter((k) => on.includes(k));
+  return main ? { ...f, kind_raw: main, also_kind_raw: also ?? null, third_kind_raw: third ?? null } : f;
+}
 
-/// Warm-ups and stretches file by GROUP and list the muscles they reach — the
+/// A workout that's a warm-up or stretch too: its muscle files the workout, and
+/// body areas file the warm-up, so it keeps both.
+export const isMixed = (f: Form) => f.kind_raw === 'normal' && !!f.also_kind_raw;
+
+/// ONLY a warm-up or stretch. Those and stretches file by GROUP and list the muscles they reach — the
 /// app collapsed its two muscle rows into one for exactly these.
 export const isStretchy = (f: Form) => f.kind_raw === 'warmup' || f.kind_raw === 'cooldown';
 
@@ -86,7 +95,7 @@ export function togglePrimary(f: Form, id: string, c: Catalog, exerciseId: strin
     primary_muscle_id: main,
     additional_primary_muscle_ids: next.slice(1),
     secondary_muscle_ids: f.secondary_muscle_ids.filter((x) => x !== id),
-    primary_groups_raw: next.length ? [] : f.primary_groups_raw,
+    primary_groups_raw: next.length && !isMixed(f) ? [] : f.primary_groups_raw,
     movement_family_key: drop ? null : f.movement_family_key,
   };
 }
@@ -97,6 +106,7 @@ export function togglePrimary(f: Form, id: string, c: Catalog, exerciseId: strin
 export function toggleRegion(f: Form, region: BodyRegion, c: Catalog): Form {
   const on = regionOf(f.primary_groups_raw) === region;
   const groups = REGION_GROUPS[region];
+  if (isMixed(f)) return { ...f, primary_groups_raw: on ? [] : [...groups] };
   return {
     ...f,
     primary_muscle_id: null,
@@ -104,6 +114,13 @@ export function toggleRegion(f: Form, region: BodyRegion, c: Catalog): Form {
     secondary_muscle_ids: on ? f.secondary_muscle_ids : f.secondary_muscle_ids.filter((id) => groups.includes(c.musclesById.get(id)?.group_raw ?? '')),
   };
 }
+
+/// A body part. On a warm-up or stretch it replaces a main muscle.
+export const toggleGroup = (f: Form, g: string): Form => ({
+  ...f,
+  primary_muscle_id: isMixed(f) ? f.primary_muscle_id : null,
+  primary_groups_raw: toggled(f.primary_groups_raw, g),
+});
 
 /// An exact muscle on a warm-up or stretch. One outside the chosen region adds
 /// its body part, for the same reason: the page shows what the app will.
@@ -165,10 +182,12 @@ export const isAnswered = (f: Form) =>
 /// The columns to save.
 export function toRow(f: Form, isNew: boolean) {
   const stretchy = isStretchy(f);
+  const byArea = stretchy || isMixed(f);
   return {
     ...f,
     name: f.name.trim(),
     also_kind_raw: f.also_kind_raw || null,
+    third_kind_raw: f.third_kind_raw || null,
     // An older one keeps the rest it has, whatever its kind.
     default_rest_seconds: isNew && !hasRest(f) ? 0 : (f.default_rest_seconds ?? 0),
     // A stretch has no primary and no additional primaries, whatever a row
@@ -176,11 +195,11 @@ export function toRow(f: Form, isNew: boolean) {
     primary_muscle_id: stretchy ? null : f.primary_muscle_id || null,
     movement_family_key: stretchy ? null : f.movement_family_key || null,
     additional_primary_muscle_ids: stretchy ? [] : f.additional_primary_muscle_ids,
-    // The array is what the app reads. The old single column is kept in sync
+    // Where a warm-up or stretch files. The array is what the app reads. The old single column is kept in sync
     // with its first element so a client built before the array still files the
     // exercise somewhere sensible rather than nowhere.
-    primary_groups_raw: stretchy ? f.primary_groups_raw : [],
-    primary_group_raw: stretchy ? (f.primary_groups_raw[0] ?? null) : null,
+    primary_groups_raw: byArea ? f.primary_groups_raw : [],
+    primary_group_raw: byArea && (stretchy || !f.primary_muscle_id) ? (f.primary_groups_raw[0] ?? null) : null,
     collection_id: f.collection_id || null,
     equipment: f.equipment || null,
     description: f.description || null,

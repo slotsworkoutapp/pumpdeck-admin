@@ -18,7 +18,7 @@ export const levelLabel = (level: Level) => LEVELS.find((l) => l.value === level
 
 export const LEVELS: { value: Level; label: string; example: string }[] = [
   { value: 'balanced', label: 'Muscles', example: 'We say upper chest. They pick the exercise.' },
-  { value: 'structure', label: 'Variations', example: 'We say incline press. They pick the version.' },
+  { value: 'structure', label: 'Movements', example: 'We say incline press. They pick the version.' },
 ];
 
 type Rule = (at: { nth: number; count: number; rest: number; dayType: string }) => string;
