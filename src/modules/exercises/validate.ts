@@ -1,4 +1,4 @@
-import type { Catalog } from '../../lib/content';
+import { isSlotOnly, type Catalog } from '../../lib/content';
 
 export interface Issue {
   severity: 'error' | 'warning';
@@ -102,10 +102,11 @@ export function validateCatalog(c: Catalog): Issue[] {
   // the family is what gives them somewhere to put them. Flagging those made
   // the report noisy enough to stop reading, which costs more than it caught.
   for (const f of families) {
-    // The virtual "group.<x>" families are group slots, not real movement
+    // Slot-only ones (Chest Press) are filled by the variations they take, and
+    // the virtual "group.<x>" families are group slots, not real movement
     // families — they resolve to every exercise in the group at log time, so
     // "no exercises" here is expected, not a problem.
-    if (f.key.startsWith('group.')) continue;
+    if (isSlotOnly(f)) continue;
     if ((familyMemberCount.get(f.key) ?? 0) === 0) {
       issues.push({ severity: 'warning', entity: f.display_name, message: `Family "${f.key}" has no exercises.` });
     }

@@ -50,6 +50,8 @@ export interface ContentFamily {
   muscle_group_raw: string | null;
   sort_order: number;
   enabled: boolean;
+  /** The variations a slot-only one takes (Chest Press: flat, incline and decline). Null for an ordinary one. */
+  includes: string[] | null;
 }
 
 export interface ContentExercise {
@@ -99,6 +101,15 @@ export interface Catalog {
   families: ContentFamily[];
   musclesById: Map<string, ContentMuscle>;
   familiesByKey: Map<string, ContentFamily>;
+}
+
+/** Only ever a slot, so no exercise is filed in it: a whole group ("group.chest"), or a variation made of others (Chest Press). */
+export const isSlotOnly = (f: ContentFamily) => f.key.startsWith('group.') || !!f.includes?.length;
+
+/** The exercises a variation's slot can hold: its own, or those of every variation it takes. */
+export function exercisesIn(c: Catalog, key: string): ContentExercise[] {
+  const keys = c.familiesByKey.get(key)?.includes ?? [key];
+  return c.exercises.filter((e) => e.movement_family_key !== null && keys.includes(e.movement_family_key));
 }
 
 // --- Goal profiles (program generation v2) ---

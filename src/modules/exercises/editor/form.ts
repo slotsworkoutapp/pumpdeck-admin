@@ -1,4 +1,4 @@
-import type { Catalog, ContentExercise, ContentMuscle } from '../../../lib/content';
+import { isSlotOnly, type Catalog, type ContentExercise, type ContentMuscle } from '../../../lib/content';
 import { REGION_GROUPS, regionOf, type BodyRegion } from '../../../lib/regions';
 
 // The exercise editor's working copy and its rules, apart from how it looks.
@@ -123,6 +123,9 @@ export function toggleTagged(f: Form, id: string, c: Catalog): Form {
 /// is offered when some exercise with THIS main muscle is already in it, which
 /// is what the app's picker computes.
 ///
+/// Slot-only ones (Chest, Chest Press) are never offered: an exercise keeps its
+/// own variation.
+///
 /// Three deliberate escapes:
 ///   - no primary muscle: nothing to narrow BY, so show everything
 ///   - a muscle with no families yet: fall back to its group, or the first
@@ -131,12 +134,13 @@ export function toggleTagged(f: Form, id: string, c: Catalog): Form {
 ///     page never hides the current answer
 export function familiesFor(c: Catalog, f: Form) {
   const muscle = f.primary_muscle_id;
-  if (!muscle) return c.families;
+  const families = c.families.filter((x) => !isSlotOnly(x) || x.key === f.movement_family_key);
+  if (!muscle) return families;
   const reachable = new Set(c.exercises.filter((e) => e.primary_muscle_id === muscle).map((e) => e.movement_family_key));
-  const scoped = c.families.filter((x) => reachable.has(x.key));
+  const scoped = families.filter((x) => reachable.has(x.key));
   const group = c.musclesById.get(muscle)?.group_raw;
-  const offered = scoped.length ? scoped : c.families.filter((x) => x.muscle_group_raw === group);
-  return c.families.filter((x) => offered.includes(x) || x.key === f.movement_family_key);
+  const offered = scoped.length ? scoped : families.filter((x) => x.muscle_group_raw === group);
+  return families.filter((x) => offered.includes(x) || x.key === f.movement_family_key);
 }
 
 /// Collections (Mobility, Plyometrics…) live in `content_muscles` with

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icon, Row, RowGroup, Section, SheetBar, SidePanel, SwitchRow } from '../../components/appUi';
 import { BodyCrop } from '../../components/BodyCrop';
-import { unlockProgram, type Catalog, type ContentSplit, type LockedDay } from '../../lib/content';
+import { exercisesIn, unlockProgram, type Catalog, type ContentSplit, type LockedDay } from '../../lib/content';
 import { COVERAGE_GROUPS, coverageStatus, GROUP_LABEL, groupTarget, perGroupSets } from '../../lib/coverage';
 import { dayMinutes, fromLockedSlots, isStrength, isTooLong, slotInfo, type DaySlot } from '../../lib/dayPlans';
 import { levelLabel, LEVELS, OTHER_LEVELS, type Level } from '../../lib/freedom';
@@ -347,7 +347,7 @@ function GroupPanel({ group, days, catalog, onClose }: { group: string; days: Lo
     .map((f) => ({
       ...f,
       sets: count((s) => s.familyKey === f.key),
-      exercises: catalog.exercises.filter((e) => e.movement_family_key === f.key).map((e) => e.name).sort((a, b) => a.localeCompare(b)),
+      exercises: exercisesIn(catalog, f.key).map((e) => e.name).sort((a, b) => a.localeCompare(b)),
     }))
     .sort((a, b) => b.sets - a.sets || a.sort_order - b.sort_order);
   const number = (n: number) => <span className={`text-[17px] tabular-nums ${n ? 'font-semibold' : 'text-slate-400'}`}>{n}</span>;

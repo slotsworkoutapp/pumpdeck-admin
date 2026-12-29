@@ -1,18 +1,12 @@
 import { useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useCatalog } from '../../lib/content';
+import { exercisesIn, useCatalog } from '../../lib/content';
 
 export default function VariationsList() {
   const { catalog, error, loading } = useCatalog();
   const nav = useNavigate();
 
-  const memberCount = useMemo(() => {
-    const c = new Map<string, number>();
-    for (const e of catalog?.exercises ?? []) {
-      if (e.movement_family_key) c.set(e.movement_family_key, (c.get(e.movement_family_key) ?? 0) + 1);
-    }
-    return c;
-  }, [catalog]);
+  const memberCount = useMemo(() => new Map(catalog?.families.map((f) => [f.key, exercisesIn(catalog, f.key).length])), [catalog]);
 
   if (loading) return <div className="p-8 text-slate-400">Loading…</div>;
   if (error) return <div className="p-8 text-red-600">Failed to load: {error}</div>;

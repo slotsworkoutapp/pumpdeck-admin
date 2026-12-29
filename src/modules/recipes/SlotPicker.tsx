@@ -19,7 +19,8 @@ export default function SlotPicker({ title, catalog, current, variations, onPick
   const q = search.trim().toLowerCase();
   const families = catalog.families
     .filter((f) => f.enabled !== false && !f.key.startsWith('group.') && (!q || `${f.display_name} ${f.muscle_group_raw ?? ''}`.toLowerCase().includes(q)))
-    .sort((a, b) => a.display_name.localeCompare(b.display_name));
+    // The broad ones first: Chest Press, then Flat, Incline and Decline.
+    .sort((a, b) => Number(!!b.includes) - Number(!!a.includes) || a.display_name.localeCompare(b.display_name));
 
   return (
     <SidePanel title={title} onClose={onClose}>
@@ -71,7 +72,7 @@ export default function SlotPicker({ title, catalog, current, variations, onPick
                     <h2 className="text-[17px] font-semibold">{GROUP_LABEL[g]}</h2>
                     <RowGroup>
                       {list.map((f) => (
-                        <Row key={f.key} title={f.display_name} chevron={false} onPress={() => onPick({ familyKey: f.key, muscleId: null })} />
+                        <Row key={f.key} title={f.display_name} subtitle={f.includes?.map((k) => catalog.familiesByKey.get(k)?.display_name ?? k).join(', ')} chevron={false} onPress={() => onPick({ familyKey: f.key, muscleId: null })} />
                       ))}
                     </RowGroup>
                   </section>

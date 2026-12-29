@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Row, RowGroup, Section, SelectRow, SheetBar, SwitchRow, TextRow } from '../../components/appUi';
 import { GroupCrop } from '../../components/BodyCrop';
 import { GROUP_ORDER } from '../../lib/bodymap';
-import { useCatalog, type Catalog, type ContentFamily } from '../../lib/content';
+import { exercisesIn, useCatalog, type Catalog, type ContentFamily } from '../../lib/content';
 import { supabase } from '../../lib/supabase';
 import { exercisesUsing, whereUsed } from '../../lib/whereUsed';
 import { ExerciseCards } from '../exercises/ExerciseCards';
@@ -40,7 +40,7 @@ function Editor({ family, catalog }: { family: ContentFamily | null; catalog: Ca
   const [error, setError] = useState<string | null>(null);
   const put = (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change }));
   const changed = JSON.stringify(form) !== JSON.stringify(start);
-  const members = family ? exercisesUsing(catalog, family.key) : [];
+  const members = family ? (family.includes ? exercisesIn(catalog, family.key) : exercisesUsing(catalog, family.key)) : [];
   const leave = (to: string) => (!changed || confirm('Discard changes?')) && nav(to);
 
   async function save() {
@@ -50,7 +50,7 @@ function Editor({ family, catalog }: { family: ContentFamily | null; catalog: Ca
     if (catalog.families.some((f) => f.key !== family?.key && !f.key.startsWith('group.') && f.muscle_group_raw === group && f.display_name.trim().toLowerCase() === name.toLowerCase())) {
       return setError(`${group ? cap(group) : 'This list'} already has a variation called "${name}".`);
     }
-    if (family?.enabled && !form.enabled && members.length && !confirm(`Turn off ${name}? ${members.length === 1 ? '1 exercise is' : `${members.length} exercises are`} still in it, and new accounts would get ${members.length === 1 ? 'it' : 'them'} without a variation.`)) return;
+    if (family?.enabled && !form.enabled && !family.includes && members.length && !confirm(`Turn off ${name}? ${members.length === 1 ? '1 exercise is' : `${members.length} exercises are`} still in it, and new accounts would get ${members.length === 1 ? 'it' : 'them'} without a variation.`)) return;
     const fields = { ...form, display_name: name };
     setSaving(true);
     const table = supabase.from('content_families');
@@ -117,7 +117,7 @@ function Editor({ family, catalog }: { family: ContentFamily | null; catalog: Ca
           </RowGroup>
 
           {family && (
-            <Section title={`Exercises ${members.length}`} note={members.length ? 'To add or remove one, change the variation on that exercise.' : null}>
+            <Section title={`Exercises ${members.length}`} note={family.includes ? `Only for slots: it takes any exercise in ${family.includes.map((k) => catalog.familiesByKey.get(k)?.display_name ?? k).join(', ')}.` : members.length ? 'To add or remove one, change the variation on that exercise.' : null}>
               <ExerciseCards exercises={members} catalog={catalog} onOpen={(id) => leave(`/exercises/${id}`)} />
             </Section>
           )}
