@@ -17,7 +17,7 @@ export const exercisesUsing = (catalog: Catalog, id: string) =>
  */
 export async function whereUsed(id: string, catalog: Catalog): Promise<string[]> {
   const [days, splits, programs, slots] = await Promise.all([
-    supabase.from('content_day_plans').select('day_type, slots'),
+    supabase.from('content_day_plans').select('day_type, slots, levels'),
     supabase.from('content_split_templates').select('key, day_assignments'),
     supabase.from('content_locked_programs').select('split_key, days'),
     supabase.from('content_day_recipe_slots').select('recipe_id, family_key, muscle_id'),

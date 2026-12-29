@@ -293,6 +293,10 @@ export interface LockedDay {
   /// Follows the shared day (dayPlans.ts) as it changes, until the program is
   /// reviewed. Gone once the day is changed for this program alone.
   fromDay?: boolean;
+  /// Its slots at Variations (freedom.ts), where they're
+  /// this program's own. `follows` = only a copy, kept so a reviewed program
+  /// stays as it was; once unlocked it's worked out again.
+  levels?: Partial<Record<'structure', { slots: LockedSlot[]; follows?: boolean }>>;
 }
 export interface LockedProgram {
   split_key: string;

@@ -12,8 +12,8 @@ export type Pick = { familyKey: string | null; muscleId: string | null };
 const WHOLE = ['chest', 'shoulders', 'biceps', 'triceps', 'core', 'forearms'];
 
 /** The page that slides in from the right to choose what a slot is. */
-export default function SlotPicker({ title, catalog, current, onPick, onClose }: { title: string; catalog: Catalog; current: Pick | null; onPick: (p: Pick) => void; onClose: () => void }) {
-  const [tab, setTab] = useState<'muscle' | 'variation'>(current?.familyKey && !current.familyKey.startsWith('group.') ? 'variation' : 'muscle');
+export default function SlotPicker({ title, catalog, current, variations, onPick, onClose }: { title: string; catalog: Catalog; current: Pick | null; /** Open on variations when there's nothing picked. */ variations?: boolean; onPick: (p: Pick) => void; onClose: () => void }) {
+  const [tab, setTab] = useState<'muscle' | 'variation'>((current ? current.familyKey && !current.familyKey.startsWith('group.') : variations) ? 'variation' : 'muscle');
   const [search, setSearch] = useState('');
 
   const q = search.trim().toLowerCase();

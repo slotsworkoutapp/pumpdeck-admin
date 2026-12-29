@@ -6,6 +6,7 @@ import {
   dayMinutes, fromLockedSlots, isStrength, isTooLong, LENGTHS, saveDayPlans, targetFor, useDayPlans,
   type DayPlan, type DaySlot, type Length,
 } from '../../lib/dayPlans';
+import { levelLabel, LEVELS, planSlots, withPlanSlots, type Level } from '../../lib/freedom';
 import { generateProgram } from '../../lib/generate';
 import { Pill, Segmented, SlotEditor, SlotLine } from './dayParts';
 import SlotPicker, { type Pick } from './SlotPicker';
@@ -42,7 +43,8 @@ function fromRecipe(recipe: ContentRecipe, minutes: Length, goal: ContentGoal, c
 }
 
 const byLength = <T,>(f: (m: Length) => T) => Object.fromEntries(LENGTHS.map((m) => [m, f(m)])) as Record<Length, T>;
-const same = (a: DayPlan, b: DayPlan) => JSON.stringify(a.slots) === JSON.stringify(b.slots) && a.done === b.done;
+const said = (p: DayPlan) => JSON.stringify([p.slots, p.done, p.levels?.structure ?? null]);
+const same = (a: DayPlan, b: DayPlan) => said(a) === said(b);
 const pickOf = (s: DaySlot): Pick => ({ familyKey: s.familyKey, muscleId: s.muscleId });
 
 function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: ContentRecipe; catalog: Catalog; goals: ContentGoal[]; plans: DayPlan[]; inSplits: string[]; onSaved: () => Promise<void> }) {
@@ -77,6 +79,10 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
   }, [storeKey, saved, edits, changed.length]);
 
   const [goalKey, setGoalKey] = useState(muscleGoal.goal_key);
+  // Always opens on Muscles: that's the one Variations follows.
+  const [level, setLevel] = useState<Level>('balanced');
+  /** Each length's slots at the level that's picked, which is what changes are made to. */
+  const shown = byLength((m) => planSlots(days[m], level, catalog));
   const [open, setOpen] = useState<Spot | null>(null);
   const [picking, setPicking] = useState<{ minutes: Length; index: number | null } | null>(null);
   const [drag, setDrag] = useState<Spot | null>(null);
@@ -84,7 +90,8 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
   const [error, setError] = useState<string | null>(null);
   const closePicker = useCallback(() => setPicking(null), []);
 
-  const setSlots = (minutes: Length, slots: DaySlot[]) => setEdits((e) => ({ ...e, [minutes]: { ...days[minutes], slots } }));
+  /** null = follow Muscles again. */
+  const setSlots = (minutes: Length, slots: DaySlot[] | null) => setEdits((e) => ({ ...e, [minutes]: withPlanSlots(days[minutes], level, slots, catalog) }));
 
   async function save(list: DayPlan[]) {
     setSaving(true);
@@ -104,7 +111,7 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
   function pick(p: Pick) {
     if (!picking) return;
     const { minutes, index } = picking;
-    const { slots } = days[minutes];
+    const slots = shown[minutes];
     if (index === null) {
       setSlots(minutes, [...slots, { ...p, reps: [10, 10, 10], rest: 90, strength: null }]);
       setOpen({ minutes, index: slots.length });
@@ -117,8 +124,8 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
   /** Within a length a slot moves; onto another length it's copied. */
   function drop(minutes: Length, at: number) {
     if (!drag) return;
-    const slot = days[drag.minutes].slots[drag.index];
-    const next = [...days[minutes].slots];
+    const slot = shown[drag.minutes][drag.index];
+    const next = [...shown[minutes]];
     if (drag.minutes === minutes) {
       next.splice(drag.index, 1);
       next.splice(at > drag.index ? at - 1 : at, 0, slot);
@@ -130,7 +137,7 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
     setDrag(null);
   }
 
-  const picked = picking && picking.index !== null ? days[picking.minutes].slots[picking.index] : null;
+  const picked = picking && picking.index !== null ? shown[picking.minutes][picking.index] : null;
 
   return (
     <div className="flex h-full flex-col">
@@ -145,6 +152,10 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
       <div className="@container flex-1 overflow-y-auto px-6 pb-16 pt-2">
         <div className="mx-auto flex max-w-6xl flex-col gap-5">
           <div className="flex flex-col items-center gap-3">
+            <Segmented label="How specific the slots are" options={LEVELS} value={level} onChange={(l) => { setLevel(l); setOpen(null); setDrag(null); }} />
+            <p className="max-w-xl text-center text-[13px] leading-[18px] text-slate-500">
+              {LEVELS.find((l) => l.value === level)!.example}{level !== 'balanced' && ' It’s worked out from Muscles. A length you change here keeps its own version and stops following Muscles.'}
+            </p>
             <Segmented label="Goal" value={goalKey} onChange={setGoalKey} options={goals.map((g) => ({ value: g.goal_key, label: g.display_name }))} />
             <p className="max-w-xl text-center text-[13px] leading-[18px] text-slate-500">
               {isStrength(goalKey)
@@ -157,7 +168,9 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
           {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-[15px] text-red-600">{error}</p>}
           {inSplits.length > 0 && changed.length > 0 && (
             <p className="rounded-2xl bg-amber-50 px-4 py-3 text-[15px] text-amber-800">
-              Saving changes this day in the app, in every program you haven't reviewed.
+              {changed.some((m) => JSON.stringify(days[m].slots) !== JSON.stringify(saved[m].slots))
+                ? 'Saving changes this day in the app, in every program that follows it.'
+                : 'Saving changes Variations for this day, in every program that follows it.'}
             </p>
           )}
 
@@ -166,6 +179,9 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
               <Column
                 key={minutes}
                 day={days[minutes]}
+                slots={shown[minutes]}
+                level={level}
+                onFollow={() => { setSlots(minutes, null); setOpen(null); }}
                 state={edits[minutes] && !same(edits[minutes], saved[minutes]) ? 'Not saved' : plans.some((p) => p.day_type === dayType && p.minutes === minutes) ? 'Draft' : 'From the old recipe'}
                 goalKey={goalKey}
                 catalog={catalog}
@@ -175,7 +191,7 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
                 onOpen={(index) => setOpen(index === null ? null : { minutes, index })}
                 onSlots={(slots) => setSlots(minutes, slots)}
                 unlocked={LENGTHS.filter((m) => m !== minutes && !days[m].done)}
-                onCopy={(slot, to) => setSlots(to, [...days[to].slots, slot])}
+                onCopy={(slot, to) => setSlots(to, [...shown[to], slot])}
                 onPick={(index) => setPicking({ minutes, index })}
                 onDrag={(index) => setDrag(index === null ? null : { minutes, index })}
                 onDrop={(at) => drop(minutes, at)}
@@ -194,6 +210,7 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
         <SlotPicker
           title={picked ? 'Change muscle' : `Add to ${picking.minutes} min`}
           catalog={catalog}
+          variations={level === 'structure'}
           current={picked && pickOf(picked)}
           onPick={pick}
           onClose={closePicker}
@@ -203,8 +220,12 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
   );
 }
 
-function Column({ day, state, goalKey, catalog, open, drag, saving, unlocked, onOpen, onSlots, onCopy, onPick, onDrag, onDrop, onDone }: {
+function Column({ day, slots, level, onFollow, state, goalKey, catalog, open, drag, saving, unlocked, onOpen, onSlots, onCopy, onPick, onDrag, onDrop, onDone }: {
   day: DayPlan;
+  /** What it holds at the level that's picked. */
+  slots: DaySlot[];
+  level: Level;
+  onFollow: () => void;
   /** What to call it until it's finished. */
   state: string;
   goalKey: string;
@@ -222,7 +243,9 @@ function Column({ day, state, goalKey, catalog, open, drag, saving, unlocked, on
   onDrop: (at: number) => void;
   onDone: () => void;
 }) {
-  const { minutes, slots, done } = day;
+  const { minutes, done } = day;
+  /** Changed at this level, so it doesn't follow Muscles here. */
+  const own = level !== 'balanced' && !!day.levels?.[level];
   const est = dayMinutes(slots, goalKey);
   const over = isTooLong(est, minutes);
   const sets = slots.reduce((n, s, i) => n + targetFor(s, goalKey, i).reps.length, 0);
@@ -252,6 +275,12 @@ function Column({ day, state, goalKey, catalog, open, drag, saving, unlocked, on
         <p className={`text-[13px] tabular-nums ${over ? 'font-semibold text-amber-700' : 'text-slate-500'}`}>
           About {est} min{over ? `, ${est - minutes} over` : ''} · {sets} sets
         </p>
+        {level !== 'balanced' && (
+          <p className="text-[13px] text-slate-500">
+            {own ? `Changed at ${levelLabel(level)}.` : 'Follows Muscles.'}
+            {own && !done && <> <button type="button" onClick={onFollow} className="font-semibold text-accent-text hover:underline">Undo and follow again</button></>}
+          </p>
+        )}
       </div>
 
       <ul

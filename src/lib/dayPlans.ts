@@ -25,6 +25,8 @@ export interface DayPlan {
   minutes: Length;
   slots: DaySlot[];
   done: boolean;
+  /** Its own slots at Variations, where they were changed (freedom.ts). */
+  levels?: { structure?: DaySlot[] };
 }
 
 /** A strength day's heavy lifts: its first two (Jason, 2026-12-26). The rest is the muscle day. */
@@ -117,11 +119,11 @@ export function useDayPlans() {
   const [plans, setPlans] = useState<DayPlan[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async () => {
-    const { data, error } = await supabase.from('content_day_plans').select('day_type, minutes, slots, done');
+    const { data, error } = await supabase.from('content_day_plans').select('day_type, minutes, slots, done, levels');
     if (error) setError(error.message);
     else {
       setError(null);
-      setPlans((data ?? []) as DayPlan[]);
+      setPlans((data ?? []).map(({ levels, ...p }) => (levels ? { ...p, levels } : p)) as DayPlan[]);
     }
   }, []);
   useEffect(() => void reload(), [reload]);
@@ -131,6 +133,6 @@ export function useDayPlans() {
 /** Save days. Programs that follow them read them live, here and in the app;
     a reviewed one is frozen, so nothing needs carrying over. */
 export async function saveDayPlans(changed: DayPlan[]): Promise<string | null> {
-  const { error } = await supabase.from('content_day_plans').upsert(changed);
+  const { error } = await supabase.from('content_day_plans').upsert(changed.map((p) => ({ ...p, levels: p.levels ?? null })));
   return error?.message ?? null;
 }

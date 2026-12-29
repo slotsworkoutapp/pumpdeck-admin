@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ContentSplit } from '../../lib/content';
-import { savePrograms, usePrograms, type Programs } from './programs';
+import { usePrograms, type Programs } from './programs';
 import { ScenarioGrid } from './ScenarioGrid';
 
 /** Every program people can end up with, and which ones you've checked. */
@@ -51,7 +51,7 @@ function SplitCard({ split, data }: { split: ContentSplit; data: Programs }) {
 
   async function approve() {
     setSaving(true);
-    setError(await savePrograms(ready.map((scenario) => ({ scenario, days: data.programOf(scenario), reviewed: true }))));
+    setError(await data.save(ready.map((scenario) => ({ scenario, days: data.programOf(scenario), reviewed: true }))));
     setSaving(false);
     data.reload();
   }
