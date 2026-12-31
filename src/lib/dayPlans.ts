@@ -25,8 +25,8 @@ export interface DayPlan {
   minutes: Length;
   slots: DaySlot[];
   done: boolean;
-  /** Its own slots at Variations, where they were changed (freedom.ts). */
-  levels?: { structure?: DaySlot[] };
+  /** Its own slots at Muscle Groups and Movements, where they were changed (freedom.ts). */
+  levels?: { freedom?: DaySlot[]; structure?: DaySlot[] };
 }
 
 /** A strength day's heavy lifts: its first two (Jason, 2026-12-26). The rest is the muscle day. */

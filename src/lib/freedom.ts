@@ -2,21 +2,22 @@ import type { Catalog } from './content';
 import type { DayPlan, DaySlot } from './dayPlans';
 
 // How specific a program's slots are (Jason, 2026-12-28): Muscles, the days as
-// written, or Variations, worked out from them: a slot keeps its place, sets,
-// reps and rest, and only what it holds changes. A day changed at Variations,
-// shared or in one program, keeps its own version and stops following Muscles.
+// written; Muscle Groups ("Chest", back 2026-12-30: "the ultimate freedom") or
+// Movements, both worked out from them: a slot keeps its place, sets, reps and
+// rest, and only what it holds changes. A day changed at one of those, shared
+// or in one program, keeps its own version and stops following Muscles.
 // The app asks in its New program steps and has a copy of these rules
-// (slots-app generator/levels.ts): keep the two the same. A third level, whole
-// groups ("Chest"), was dropped the same day.
+// (slots-app generator/levels.ts): keep the two the same.
 
 /** Saved under these keys; people see the names in LEVELS. */
-export type Level = 'balanced' | 'structure';
-/** The one that follows Muscles until it's changed. */
+export type Level = 'freedom' | 'balanced' | 'structure';
+/** The ones that follow Muscles until they're changed. */
 export type OtherLevel = Exclude<Level, 'balanced'>;
-export const OTHER_LEVELS: readonly OtherLevel[] = ['structure'];
+export const OTHER_LEVELS: readonly OtherLevel[] = ['freedom', 'structure'];
 export const levelLabel = (level: Level) => LEVELS.find((l) => l.value === level)!.label;
 
 export const LEVELS: { value: Level; label: string; example: string }[] = [
+  { value: 'freedom', label: 'Muscle Groups', example: 'We say chest. They pick any chest exercise. Back and legs still name the muscle.' },
   { value: 'balanced', label: 'Muscles', example: 'We say upper chest. They pick the exercise.' },
   { value: 'structure', label: 'Movements', example: 'We say incline press. They pick the version.' },
 ];
@@ -25,7 +26,22 @@ type Rule = (at: { nth: number; count: number; rest: number; dayType: string }) 
 const always = (key: string): Rule => () => key;
 const inOrder = (...keys: string[]): Rule => ({ nth }) => keys[Math.min(nth, keys.length - 1)];
 
-/** At Variations: a slot's muscle (by name) or whole group, to a variation.
+/** Whole groups at Muscle Groups. Back and legs keep their muscles: a "Legs" day could end up all quads. */
+const WHOLE = ['chest', 'shoulders', 'biceps', 'triceps', 'forearms', 'core'];
+
+/** At Muscle Groups: a slot to its whole group, or null to stay as it is. A
+    pull day keeps its Rear Delt (as "Shoulders" it could be an overhead press,
+    and rear delts never get trained, 2026-12-28), and power and plyometric
+    slots stay what they are. */
+function wholeGroup(s: DaySlot, dayType: string, catalog: Catalog): string | null {
+  if (/^(group|power|plyo)\./.test(s.familyKey ?? '')) return null;
+  const muscle = catalog.musclesById.get(s.muscleId ?? '');
+  if (muscle?.name === 'Rear Delt' && dayType.startsWith('pull')) return null;
+  const group = s.familyKey ? catalog.familiesByKey.get(s.familyKey)?.muscle_group_raw : muscle?.group_raw;
+  return group && WHOLE.includes(group) ? `group.${group}` : null;
+}
+
+/** At Movements: a slot's muscle (by name) or whole group, to a variation.
     `nth` is which one of that muscle's slots it is in the day, from 0. What
     isn't here stays as it is: no variations (biceps don't need them, says
     Jason; forearms, calves, inner and outer thighs) or none worth naming (upper and lower abs share
@@ -57,6 +73,12 @@ const VARIATION: Record<string, Rule> = {
 /** A day's slots at a level nobody has changed there, worked out from its Muscles ones. A variation goes by its own name in the catalog, as in the app. */
 export function derive(slots: DaySlot[], level: Level, dayType: string | null, catalog: Catalog): DaySlot[] {
   if (level === 'balanced') return slots;
+  if (level === 'freedom') {
+    return slots.map((s) => {
+      const key = wholeGroup(s, dayType ?? '', catalog);
+      return key ? { ...s, familyKey: key, muscleId: null } : s;
+    });
+  }
   /** What each is for: a whole group's key, or its muscle's name. */
   const names = slots.map((s) => s.familyKey ?? catalog.musclesById.get(s.muscleId ?? '')?.name ?? '');
   return slots.map((s, i) => {

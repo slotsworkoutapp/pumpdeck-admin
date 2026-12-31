@@ -6,7 +6,7 @@ import {
   dayMinutes, fromLockedSlots, isStrength, isTooLong, LENGTHS, saveDayPlans, targetFor, useDayPlans,
   type DayPlan, type DaySlot, type Length,
 } from '../../lib/dayPlans';
-import { levelLabel, LEVELS, planSlots, withPlanSlots, type Level } from '../../lib/freedom';
+import { levelLabel, LEVELS, OTHER_LEVELS, planSlots, withPlanSlots, type Level } from '../../lib/freedom';
 import { generateProgram } from '../../lib/generate';
 import { Pill, Segmented, SlotEditor, SlotLine } from './dayParts';
 import SlotPicker, { type Pick } from './SlotPicker';
@@ -43,7 +43,7 @@ function fromRecipe(recipe: ContentRecipe, minutes: Length, goal: ContentGoal, c
 }
 
 const byLength = <T,>(f: (m: Length) => T) => Object.fromEntries(LENGTHS.map((m) => [m, f(m)])) as Record<Length, T>;
-const said = (p: DayPlan) => JSON.stringify([p.slots, p.done, p.levels?.structure ?? null]);
+const said = (p: DayPlan) => JSON.stringify([p.slots, p.done, OTHER_LEVELS.map((l) => p.levels?.[l] ?? null)]);
 const same = (a: DayPlan, b: DayPlan) => said(a) === said(b);
 const pickOf = (s: DaySlot): Pick => ({ familyKey: s.familyKey, muscleId: s.muscleId });
 
@@ -79,7 +79,7 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
   }, [storeKey, saved, edits, changed.length]);
 
   const [goalKey, setGoalKey] = useState(muscleGoal.goal_key);
-  // Always opens on Muscles: that's the one Variations follows.
+  // Always opens on Muscles: that's the one the others follow.
   const [level, setLevel] = useState<Level>('balanced');
   /** Each length's slots at the level that's picked, which is what changes are made to. */
   const shown = byLength((m) => planSlots(days[m], level, catalog));
@@ -170,7 +170,7 @@ function Editor({ recipe, catalog, goals, plans, inSplits, onSaved }: { recipe: 
             <p className="rounded-2xl bg-amber-50 px-4 py-3 text-[15px] text-amber-800">
               {changed.some((m) => JSON.stringify(days[m].slots) !== JSON.stringify(saved[m].slots))
                 ? 'Saving changes this day in the app, in every program that follows it.'
-                : 'Saving changes Movements for this day, in every program that follows it.'}
+                : `Saving changes ${OTHER_LEVELS.filter((l) => changed.some((m) => JSON.stringify(days[m].levels?.[l]) !== JSON.stringify(saved[m].levels?.[l]))).map(levelLabel).join(' and ') || 'this day'} for this day, in every program that follows it.`}
             </p>
           )}
 
