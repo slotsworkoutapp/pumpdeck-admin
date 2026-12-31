@@ -4,14 +4,12 @@ import type { Scenario, Status } from './programs';
 
 const LOOK: Record<Status | 'unsaved', { label: string; cls: string }> = {
   reviewed: { label: 'Reviewed', cls: 'bg-emerald-50 text-emerald-700' },
-  ready: { label: 'Ready', cls: 'bg-accent-tint text-accent-text' },
-  draft: { label: 'Draft', cls: 'bg-slate-100 text-slate-500' },
-  edited: { label: 'Edited', cls: 'bg-amber-50 text-amber-700' },
+  open: { label: 'To review', cls: 'bg-slate-100 text-slate-500' },
   unsaved: { label: 'Not saved', cls: 'bg-amber-50 text-amber-700' },
-  none: { label: 'Not yet', cls: 'bg-slate-100 text-slate-500' },
+  empty: { label: 'Empty day', cls: 'bg-amber-50 text-amber-700' },
 };
 
-export const programPath = (s: Scenario) => `/preview/${s.split.key}/${s.minutes}/${s.goal.goal_key}`;
+export const programPath = (s: Scenario) => `/programs/${s.split.key}/${s.minutes}/${s.goal.goal_key}`;
 
 /** A split's programs: a line per goal, 30, 45 and 60 minutes across. */
 export function ScenarioGrid({ scenarios, statusOf, activeId }: { scenarios: Scenario[]; statusOf: (s: Scenario) => Status | 'unsaved'; activeId?: string }) {

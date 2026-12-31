@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Row, RowGroup, Section, SheetBar, SwitchRow, TextRow } from '../../components/appUi';
 import { useCreators, type Creator } from '../../lib/content';
 import { supabase } from '../../lib/supabase';
-import { Stepper } from '../recipes/dayParts';
+import { Stepper } from '../programs/dayParts';
 
 // Codes are compared uppercased with no spaces (as the app does when someone
 // types one), so they're kept that way from the start.

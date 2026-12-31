@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { Icon, Section, SidePanel } from '../../components/appUi';
 import { updateFeedback, useFeedback, type FeedbackPriority, type FeedbackRow, type FeedbackStatus } from '../../lib/content';
 import { supabase } from '../../lib/supabase';
-import { Pill, Segmented } from '../recipes/dayParts';
+import { Pill, Segmented } from '../programs/dayParts';
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });

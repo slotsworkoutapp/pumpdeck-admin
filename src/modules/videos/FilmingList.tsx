@@ -4,7 +4,7 @@ import { Icon, SheetBar } from '../../components/appUi';
 import { EQUIPMENT_OPTIONS, equipmentLabel, useCatalog, type Catalog, type ContentExercise } from '../../lib/content';
 import { supabase } from '../../lib/supabase';
 import { REGION_LABEL, regionOf } from '../../lib/regions';
-import { Pill, Segmented } from '../recipes/dayParts';
+import { Pill, Segmented } from '../programs/dayParts';
 import { addVideos } from './data';
 
 type Show = 'todo' | 'done';

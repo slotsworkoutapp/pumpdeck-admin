@@ -2,9 +2,7 @@ import type { AdminModule } from './types';
 import { exercisesModule } from './exercises/module';
 import { musclesModule } from './muscles/module';
 import { variationsModule } from './variations/module';
-import { recipesModule } from './recipes/module';
-import { splitsModule } from './splits/module';
-import { previewModule } from './preview/module';
+import { programsModule } from './programs/module';
 import { creatorsModule } from './creators/module';
 import { moderationModule } from './moderation/module';
 import { feedbackModule } from './feedback/module';
@@ -16,9 +14,7 @@ export const modules: AdminModule[] = [
   exercisesModule,
   musclesModule,
   variationsModule,
-  recipesModule,
-  splitsModule,
-  previewModule,
+  programsModule,
   videosModule,
   creatorsModule,
   moderationModule,

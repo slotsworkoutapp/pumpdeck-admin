@@ -188,66 +188,6 @@ export function useSplits() {
   return { splits, error, loading };
 }
 
-// --- Day recipes (program generation v2) ---
-export interface ContentSlot {
-  id?: string;
-  recipe_id?: string;
-  sort_order: number;
-  slot_kind: 'variation' | 'muscle';
-  family_key: string | null;
-  muscle_id: string | null;
-  base_sets: number;
-  rep_low: number;
-  rep_high: number;
-  rest_seconds: number;
-  priority: number;
-}
-export interface ContentRecipe {
-  id: string;
-  day_type: string;
-  display_name: string;
-  sort_order: number;
-  enabled: boolean;
-  slots: ContentSlot[];
-}
-
-export function useRecipes() {
-  const [recipes, setRecipes] = useState<ContentRecipe[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      const [rec, sl] = await Promise.all([
-        supabase.from('content_day_recipes').select('*').order('sort_order'),
-        supabase.from('content_day_recipe_slots').select('*').order('sort_order'),
-      ]);
-      const err = rec.error || sl.error;
-      if (err) {
-        setError(err.message);
-        setLoading(false);
-        return;
-      }
-      const slotsByRecipe = new Map<string, ContentSlot[]>();
-      for (const s of (sl.data ?? []) as ContentSlot[]) {
-        if (!slotsByRecipe.has(s.recipe_id!)) slotsByRecipe.set(s.recipe_id!, []);
-        slotsByRecipe.get(s.recipe_id!)!.push(s);
-      }
-      setRecipes(
-        ((rec.data ?? []) as Omit<ContentRecipe, 'slots'>[]).map((r) => ({
-          ...r,
-          slots: (slotsByRecipe.get(r.id) ?? []).sort((a, b) => a.sort_order - b.sort_order),
-        }))
-      );
-      setLoading(false);
-    })();
-  }, [tick]);
-
-  return { recipes, error, loading, reload: () => setTick((t) => t + 1) };
-}
-
 export function useCatalog() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -305,9 +245,6 @@ export interface LockedDay {
   dayName: string;
   dayType: string | null;
   slots: LockedSlot[];
-  /// Follows the shared day (dayPlans.ts) as it changes, until the program is
-  /// reviewed. Gone once the day is changed for this program alone.
-  fromDay?: boolean;
   /// Its slots at Muscle Groups and Movements (freedom.ts), where they're
   /// this program's own. `follows` = only a copy, kept so a reviewed program
   /// stays as it was; once unlocked it's worked out again.
@@ -349,14 +286,13 @@ export function useLockedPrograms() {
   return { locks, reviewed, error, reload: () => setTick((t) => t + 1) };
 }
 
-// Save a working copy (days) with an explicit reviewed flag. Editing preserves
-// the current flag; the review checkmark toggles it.
-export async function saveProgram(splitKey: string, minutes: number, goalKey: string, days: LockedDay[], reviewed: boolean) {
-  return supabase.from('content_locked_programs').upsert({ split_key: splitKey, minutes, goal_key: goalKey, days, reviewed });
+/** Save programs in one request: all of them or none. */
+export async function savePrograms(programs: LockedProgram[]) {
+  return supabase.from('content_locked_programs').upsert(programs);
 }
-// Drop the custom program entirely — back to live generation.
-export async function unlockProgram(splitKey: string, minutes: number, goalKey: string) {
-  return supabase.from('content_locked_programs').delete().eq('split_key', splitKey).eq('minutes', minutes).eq('goal_key', goalKey);
+/** A split's settings and all its programs, in one go (0260). */
+export async function saveSplit(split: Pick<ContentSplit, 'key' | 'display_name' | 'blurb' | 'min_days' | 'max_days' | 'enabled' | 'day_assignments' | 'sort_order'>, programs: LockedProgram[]) {
+  return supabase.rpc('save_split_programs', { p_split: split, p_programs: programs });
 }
 
 // ── Creators (affiliate / referral attribution) ──────────────────────────────

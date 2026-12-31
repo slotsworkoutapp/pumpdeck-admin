@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Icon } from '../../components/appUi';
 import type { ContentSplit } from '../../lib/content';
 import { usePrograms, type Programs } from './programs';
 import { ScenarioGrid } from './ScenarioGrid';
+import { byWeekday } from './week';
 
 /** Every program people can end up with, and which ones you've checked. */
 export default function ProgramsList() {
@@ -26,16 +28,21 @@ export default function ProgramsList() {
 
   return (
     <div className="@container mx-auto flex max-w-5xl flex-col gap-7 p-6 pb-16">
-      <div>
-        <h1 className="text-[28px] font-bold leading-9 tracking-tight">Program preview</h1>
-        <p className="text-[15px] text-slate-500">Every program people can get, live in the app as you see it here.</p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-[28px] font-bold leading-9 tracking-tight">Programs</h1>
+          <p className="text-[15px] text-slate-500">Every program people can get. Each has its own days, so a change to one never touches another.</p>
+        </div>
+        <Link to="/programs/new" className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-slate-900 px-5 text-[15px] font-semibold text-white hover:bg-slate-700">
+          <Icon name="plus" size={16} width={2.5} /> New program
+        </Link>
       </div>
       <div className="flex flex-col gap-2 rounded-[20px] bg-slate-100 p-4">
         <span className="text-[17px] font-semibold tabular-nums">{done} of {all.length} reviewed</span>
         <span className="h-2 overflow-hidden rounded-full bg-white">
           <span className="block h-full rounded-full bg-accent" style={{ width: `${all.length ? (done / all.length) * 100 : 0}%` }} />
         </span>
-        <span className="text-[13px] text-slate-500">Until you review a program, it changes when its days do. Reviewed ones stay as they are.</span>
+        <span className="text-[13px] text-slate-500">What you save is live in the app, reviewed or not. Reviewed ones are locked until you unlock them.</span>
       </div>
       {counts.map((n) => section(`${n} ${n === 1 ? 'day' : 'days'} a week`, live.filter((s) => s.min_days === n)))}
       {off.length > 0 && section('Turned off', off)}
@@ -44,28 +51,14 @@ export default function ProgramsList() {
 }
 
 function SplitCard({ split, data }: { split: ContentSplit; data: Programs }) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const scenarios = data.scenarios(split);
-  const ready = scenarios.filter((s) => data.statusOf(s) === 'ready');
-
-  async function approve() {
-    setSaving(true);
-    setError(await data.save(ready.map((scenario) => ({ scenario, days: data.programOf(scenario), reviewed: true }))));
-    setSaving(false);
-    data.reload();
-  }
-
+  const days = [...split.day_assignments].sort(byWeekday);
   return (
     <section aria-label={split.display_name} className="flex flex-col gap-3 rounded-[20px] border border-slate-200 bg-white p-4">
-      <h3 className="text-[17px] font-semibold leading-[23px]">{split.display_name}</h3>
-      <ScenarioGrid scenarios={scenarios} statusOf={data.statusOf} />
-      {ready.length > 1 && (
-        <button type="button" disabled={saving} onClick={approve} className="h-11 rounded-2xl bg-slate-900 text-[15px] font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
-          {saving ? 'Saving…' : `Mark all ${ready.length} ready ones reviewed`}
-        </button>
-      )}
-      {error && <p role="alert" className="text-[13px] text-red-600">{error}</p>}
+      <div>
+        <h3 className="text-[17px] font-semibold leading-[23px]">{split.display_name}</h3>
+        <p className="text-[13px] leading-[18px] text-slate-500">{days.map((d) => d.day_name || 'Unnamed').join(' · ')}</p>
+      </div>
+      <ScenarioGrid scenarios={data.scenarios(split)} statusOf={data.statusOf} />
     </section>
   );
 }

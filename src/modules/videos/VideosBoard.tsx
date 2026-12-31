@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../../components/appUi';
-import { Stepper } from '../recipes/dayParts';
+import { Stepper } from '../programs/dayParts';
 import { MUSCLES, asLink, mostSaved } from './series';
 import { KINDS, STAGES, addVideos, kindLabel, showDay, thisMonday, toStage, updateVideo, useVideos, useWeeklyGoal, type Kind, type Stage, type Video, type VideoChange } from './data';
 

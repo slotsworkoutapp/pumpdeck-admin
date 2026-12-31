@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useModerationReports, type ModerationReport } from '../../lib/content';
 import { supabase } from '../../lib/supabase';
-import { Pill, Segmented } from '../recipes/dayParts';
+import { Pill, Segmented } from '../programs/dayParts';
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 /** How many copyright strikes the Terms allow before the account comes down. */

@@ -1,5 +1,4 @@
-// Weekly sets per muscle group, and how balanced they are (Program preview).
-import type { GenDay } from './generate';
+// Weekly sets per muscle group, and how balanced they are (the program page).
 
 // Groups in display order. Balance is judged by each group's FAIR SHARE of the
 // split's total volume (weighted — legs/back big, arms small), not an absolute
@@ -9,8 +8,8 @@ export const GROUP_WEIGHT: Record<string, number> = { chest: 2.5, back: 3, shoul
 export const GROUP_LABEL: Record<string, string> = { chest: 'Chest', back: 'Back', shoulders: 'Shoulders', legs: 'Legs', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', core: 'Core' };
 export const BALANCE_FACTOR = 0.6; // flag a group under 60% of its fair share
 
-// Weekly sets per group actually delivered by a generated/locked program.
-export function perGroupSets(days: GenDay[]): Record<string, number> {
+// Weekly sets per group actually delivered by a program.
+export function perGroupSets(days: { slots: { group?: string | null; sets: number }[] }[]): Record<string, number> {
   const p: Record<string, number> = {};
   for (const d of days) for (const s of d.slots) if (s.group) p[s.group] = (p[s.group] ?? 0) + s.sets;
   return p;

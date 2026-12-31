@@ -5,7 +5,7 @@ import { GROUP_ORDER } from '../../lib/bodymap';
 import { kindsOf, equipmentLabel, useCatalog, type Catalog, type ContentExercise } from '../../lib/content';
 import { ownCollection } from '../../lib/filing';
 import { BODY_REGIONS, REGION_GROUPS, REGION_LABEL, regionOf, type BodyRegion } from '../../lib/regions';
-import { Segmented } from '../recipes/dayParts';
+import { Segmented } from '../programs/dayParts';
 import { cap } from './editor/form';
 import ExerciseTree, { ExerciseRow } from './ExerciseTree';
 import { CollectionPicture, FilingPicture } from './pictures';

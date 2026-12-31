@@ -1,7 +1,6 @@
 import type { Catalog, LockedDay, LockedSlot } from './content';
-import type { DaySlot } from './dayPlans';
-import { slotMinutes } from './generate';
 import type { BodyRegion } from './regions';
+import { slotMinutes, type DaySlot } from './slots';
 
 // The warm-ups, stretches and plyometrics the app adds when someone asks for them
 // (slots-app generator/build.ts, withExtras; keep the two the same). A warm-up
@@ -55,7 +54,7 @@ export const stretchesFor = (day: LockedDay): ExtraCircuit => ({ name: 'Stretch 
     which one. 3 × 5 whatever the goal, so each rep is fresh and fast. */
 export function plyoSlot(catalog: Catalog): DaySlot | null {
   const collection = catalog.muscles.find((m) => m.group_raw === 'focus' && m.enabled !== false && m.name.trim().toLowerCase() === 'plyometrics');
-  return collection ? { familyKey: null, muscleId: collection.id, reps: [5, 5, 5], rest: 90, strength: null } : null;
+  return collection ? { familyKey: null, muscleId: collection.id, reps: [5, 5, 5], rest: 90 } : null;
 }
 
 export const trainsLegs = (day: LockedDay) => day.slots.some((s) => s.group === 'legs');

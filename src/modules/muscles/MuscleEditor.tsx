@@ -11,7 +11,7 @@ import { exercisesUsing, whereUsed } from '../../lib/whereUsed';
 import { ExerciseCards } from '../exercises/ExerciseCards';
 import { cap } from '../exercises/editor/form';
 import { CollectionPicture, hasArt } from '../exercises/pictures';
-import { Segmented } from '../recipes/dayParts';
+import { Segmented } from '../programs/dayParts';
 
 const NAMESPACE = '9e1b7c42-1f3a-4d58-9a2e-6c0b5d8f44a1'; // == SeedID namespace
 

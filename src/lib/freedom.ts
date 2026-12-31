@@ -1,11 +1,10 @@
 import type { Catalog } from './content';
-import type { DayPlan, DaySlot } from './dayPlans';
+import type { DaySlot } from './slots';
 
 // How specific a program's slots are (Jason, 2026-12-28): Muscles, the days as
 // written; Muscle Groups ("Chest", back 2026-12-30: "the ultimate freedom") or
 // Movements, both worked out from them: a slot keeps its place, sets, reps and
-// rest, and only what it holds changes. A day changed at one of those, shared
-// or in one program, keeps its own version and stops following Muscles.
+// rest, and only what it holds changes. A day changed at one of those keeps its own version and stops following Muscles.
 // The app asks in its New program steps and has a copy of these rules
 // (slots-app generator/levels.ts): keep the two the same.
 
@@ -92,18 +91,4 @@ export function derive(slots: DaySlot[], level: Level, dayType: string | null, c
     if (!key || key === s.familyKey || catalog.familiesByKey.get(key)?.enabled !== true) return s;
     return { ...s, familyKey: key, muscleId: null };
   });
-}
-
-/** A shared day's slots at a level: its own there, if it was changed, else worked out. */
-export const planSlots = (plan: Pick<DayPlan, 'day_type' | 'slots' | 'levels'>, level: Level, catalog: Catalog): DaySlot[] =>
-  (level !== 'balanced' && plan.levels?.[level]) || derive(plan.slots, level, plan.day_type, catalog);
-
-/** The day with new slots at a level. Back to what it would be anyway, and it follows Muscles again. */
-export function withPlanSlots(plan: DayPlan, level: Level, slots: DaySlot[] | null, catalog: Catalog): DayPlan {
-  if (level === 'balanced') return slots ? { ...plan, slots } : plan;
-  const { levels, ...rest } = plan;
-  const { [level]: _, ...others } = levels ?? {};
-  const follows = !slots || JSON.stringify(slots) === JSON.stringify(derive(plan.slots, level, plan.day_type, catalog));
-  const next = follows ? others : { ...others, [level]: slots };
-  return Object.keys(next).length ? { ...rest, levels: next } : rest;
 }
