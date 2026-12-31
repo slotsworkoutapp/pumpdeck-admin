@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Icon, Row, RowGroup, Section, SheetBar, SidePanel, SwitchRow } from '../../components/appUi';
+import { Icon, Row, RowGroup, Section, SidePanel } from '../../components/appUi';
 import { BodyCrop } from '../../components/BodyCrop';
 import { exercisesIn, type Catalog, type LockedDay } from '../../lib/content';
 import { COVERAGE_GROUPS, coverageStatus, GROUP_LABEL, groupTarget, perGroupSets } from '../../lib/coverage';
@@ -15,7 +15,7 @@ import SlotPicker, { type Pick } from './SlotPicker';
 import { CopyDayPanel } from './CopyDayPanel';
 import { byWeekday, WEEKDAY_NAME } from './week';
 import { alignWeek, signature, usePrograms, weekOf, type Programs, type Scenario, type Week } from './programs';
-import { ScenarioGrid } from './ScenarioGrid';
+import { ScenarioTabs } from './ScenarioGrid';
 
 type Spot = { weekday: number; index: number };
 /** Changes not saved yet, over the program they were made on. */
@@ -183,95 +183,95 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
 
   return (
     <div className="flex h-full flex-col">
-      <SheetBar
-        title={split.display_name}
-        closeIcon="back"
-        onClose={() => nav('/programs')}
-        actionLabel={saving ? 'Saving…' : 'Save'}
-        actionDisabled={saving || changed.length === 0}
-        onAction={() => save()}
-      />
-      <div className="@container flex-1 overflow-y-auto px-6 pb-16 pt-2">
-        <div className="mx-auto flex max-w-6xl flex-col gap-7">
-          {copied && <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 text-[15px] text-emerald-700">{copied}</p>}
-          {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-[15px] text-red-600">{error}</p>}
+      <div className="flex shrink-0 items-center gap-2 px-4 pb-1.5 pt-3">
+        <button type="button" onClick={() => nav('/programs')} aria-label="Back" className="grid size-9 shrink-0 place-items-center rounded-full border border-slate-200 bg-white hover:bg-slate-100">
+          <Icon name="back" size={17} />
+        </button>
+        <h1 className="min-w-0 truncate pl-1 text-[20px] font-bold tracking-tight">{split.display_name}</h1>
+        <button
+          type="button"
+          disabled={changed.length > 0}
+          title={changed.length ? 'Save or undo your changes first' : 'Its name, which days it trains, and whether it’s in the app'}
+          onClick={() => nav(`/programs/${split.key}/settings`)}
+          className="mr-auto shrink-0 rounded-full px-2.5 py-1 text-[13px] font-semibold text-accent-text hover:bg-slate-100 disabled:opacity-40"
+        >
+          Name, days and muscles
+        </button>
+        {changed.length > 0 && <button type="button" onClick={() => { setEdits({}); setOpen(null); }} className="h-9 shrink-0 rounded-full px-3 text-[15px] font-semibold text-red-600 hover:bg-red-50">Undo</button>}
+        <button
+          type="button"
+          aria-pressed={isReviewed}
+          disabled={saving}
+          title={isReviewed ? 'Locked, so it can’t be changed by accident' : 'Locks it once the week looks right. It’s live in the app either way.'}
+          onClick={() => save(!isReviewed)}
+          className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-semibold disabled:opacity-50 ${isReviewed ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-900 text-white hover:bg-slate-700'}`}
+        >
+          {isReviewed && <Icon name="check" size={14} width={3} />}
+          {isReviewed ? 'Reviewed · Unlock' : 'Mark reviewed'}
+        </button>
+        <button type="button" disabled={saving || changed.length === 0} onClick={() => save()} className="h-9 shrink-0 rounded-full bg-accent px-4 text-[15px] font-semibold text-ink hover:bg-accent-pressed disabled:bg-slate-100 disabled:text-slate-400">
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+      <div className="@container flex-1 overflow-y-auto px-4 pb-10">
+        {/* Which program, its sets and what to add stay in view while the week scrolls. */}
+        <div className="z-20 grid items-center gap-x-6 gap-y-3 border-b border-slate-200 bg-white pb-2.5 pt-1 @5xl:sticky @5xl:top-0 @5xl:grid-cols-[auto_minmax(0,1fr)_auto]">
+          <ScenarioTabs scenarios={scenarios} statusOf={(s) => (editOf(s) ? 'unsaved' : data.statusOf(s))} activeId={scenario.id} />
+          <WeeklySets days={seen.map((d) => ({ ...d, slots: makeRoom(d.slots, extraCount(extras) + (plyo && trainsLegs(d) ? 1 : 0), minutes) }))} catalog={catalog} onGroup={setGroup} />
+          <div className="flex flex-col gap-1.5">
+            <Segmented small label="How specific the slots are" options={LEVELS} value={level} onChange={setLevel} />
+            <div className="flex gap-1.5">
+              <Extra label="Warm-up" hint={`About ${EXTRA_MINUTES} minutes at the start`} on={extras.warmup} onChange={(warmup) => setExtras((x) => ({ ...x, warmup }))} />
+              <Extra label="Stretch" hint={`About ${EXTRA_MINUTES} minutes at the end`} on={extras.stretch} onChange={(stretch) => setExtras((x) => ({ ...x, stretch }))} />
+              <Extra label="Athleticism" hint="A plyometrics slot first on leg days, about 6 minutes" on={extras.athletic} onChange={(athletic) => setExtras((x) => ({ ...x, athletic }))} />
+            </div>
+          </div>
+        </div>
 
-          <div className="mx-auto flex w-full max-w-xl flex-col gap-3">
-            <ScenarioGrid scenarios={scenarios} statusOf={(s) => (editOf(s) ? 'unsaved' : data.statusOf(s))} activeId={scenario.id} />
-            <button
-              type="button"
-              aria-pressed={isReviewed}
-              disabled={saving}
-              onClick={() => save(!isReviewed)}
-              className={`flex h-12 items-center justify-center gap-2 rounded-2xl text-[17px] font-semibold disabled:opacity-50 ${isReviewed ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-900 text-white hover:bg-slate-700'}`}
-            >
-              {isReviewed && <Icon name="check" size={16} width={3} />}
-              {isReviewed ? 'Reviewed · Unlock to change' : 'Mark reviewed'}
-            </button>
-            <p className="text-center text-[13px] leading-[18px] text-slate-500">
-              {isReviewed ? 'Locked, so it can’t be changed by accident.' : 'Live in the app now. Mark it reviewed once the week looks right, and it locks.'}
-            </p>
+        <div className="flex flex-col gap-2 pt-2.5">
+          {copied && <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-[13px] text-emerald-700">{copied}</p>}
+          {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-[13px] text-red-600">{error}</p>}
+
+          {/* The whole week side by side, down to about 155px a day. */}
+          <div className="grid items-start gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', maxWidth: seen.length * 340 }}>
+            {seen.map((d) => (
+              <DayColumn
+                key={d.weekday}
+                day={d}
+                minutes={minutes}
+                strength={isStrength(goal.goal_key)}
+                extras={extras}
+                plyo={trainsLegs(d) ? plyo : null}
+                locked={isReviewed}
+                level={level}
+                own={data.isOwn(d, level)}
+                onFollow={() => follow(d.weekday)}
+                onCopy={() => setCopying(d.weekday)}
+                otherDays={seen.filter((x) => x.weekday !== d.weekday)}
+                catalog={catalog}
+                open={open?.weekday === d.weekday ? open.index : null}
+                drag={drag}
+                onOpen={(index) => setOpen(index === null ? null : { weekday: d.weekday, index })}
+                onSlots={(everyGoal, edit) => changeDay(d.weekday, everyGoal, edit)}
+                onPick={(index) => setPicking({ weekday: d.weekday, index })}
+                onMove={(index, weekday, at) => { move({ weekday: d.weekday, index }, weekday, at); setOpen(null); }}
+                onDrag={(index) => setDrag(index === null ? null : { weekday: d.weekday, index })}
+                onDrop={(at) => {
+                  if (drag) move(drag, d.weekday, at);
+                  setOpen(null);
+                  setDrag(null);
+                }}
+              />
+            ))}
           </div>
 
-          <WeeklySets days={seen.map((d) => ({ ...d, slots: makeRoom(d.slots, extraCount(extras) + (plyo && trainsLegs(d) ? 1 : 0), minutes) }))} catalog={catalog} onGroup={setGroup} />
-
-          <Section
-            title="How specific should the slots be?"
-            note={`${LEVELS.find((l) => l.value === level)!.example}${level === 'balanced' ? '' : ' It’s worked out from Muscles. A day you change here has its own version at this level, and stops following Muscles.'}`}
-          >
-            <Segmented label="How specific the slots are" options={LEVELS} value={level} onChange={setLevel} />
-          </Section>
-
-          <Section title="Week" note={isReviewed ? 'Unlock the program at the top to change its slots.' : 'Drag a slot to move it, even to another day. Slots change for both goals, unless the other is reviewed. ' + (isStrength(goal.goal_key) ? 'Sets, reps and rest change only for Strength.' : 'Sets carry over to Strength too, unless it has its own number; reps and rest don’t.')}>
-            <div className="grid items-start gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3">
-              {seen.map((d) => (
-                <DayColumn
-                  key={d.weekday}
-                  day={d}
-                  minutes={minutes}
-                  strength={isStrength(goal.goal_key)}
-                  extras={extras}
-                  plyo={trainsLegs(d) ? plyo : null}
-                  locked={isReviewed}
-                  level={level}
-                  own={data.isOwn(d, level)}
-                  onFollow={() => follow(d.weekday)}
-                  onCopy={() => setCopying(d.weekday)}
-                  otherDays={seen.filter((x) => x.weekday !== d.weekday)}
-                  catalog={catalog}
-                  open={open?.weekday === d.weekday ? open.index : null}
-                  drag={drag}
-                  onOpen={(index) => setOpen(index === null ? null : { weekday: d.weekday, index })}
-                  onSlots={(everyGoal, edit) => changeDay(d.weekday, everyGoal, edit)}
-                  onPick={(index) => setPicking({ weekday: d.weekday, index })}
-                  onMove={(index, weekday, at) => { move({ weekday: d.weekday, index }, weekday, at); setOpen(null); }}
-                  onDrag={(index) => setDrag(index === null ? null : { weekday: d.weekday, index })}
-                  onDrop={(at) => {
-                    if (drag) move(drag, d.weekday, at);
-                    setOpen(null);
-                    setDrag(null);
-                  }}
-                />
-              ))}
-            </div>
-          </Section>
-
-          <Section title="If someone asks for them" note="Each takes one set off a later exercise if the day would run past its time, and no exercise is cut. Only for looking: the program is saved without them.">
-            <div className="grid gap-2 @2xl:grid-cols-2">
-              <RowGroup><SwitchRow title="Warm-up" subtitle={`Adds about ${EXTRA_MINUTES} minutes at the start`} value={extras.warmup} onChange={(warmup) => setExtras((x) => ({ ...x, warmup }))} /></RowGroup>
-              <RowGroup><SwitchRow title="Stretch" subtitle={`Adds about ${EXTRA_MINUTES} minutes at the end`} value={extras.stretch} onChange={(stretch) => setExtras((x) => ({ ...x, stretch }))} /></RowGroup>
-              <RowGroup><SwitchRow title="Train for athleticism" subtitle="A plyometrics slot first on leg days, about 6 minutes" value={extras.athletic} onChange={(athletic) => setExtras((x) => ({ ...x, athletic }))} /></RowGroup>
-            </div>
-          </Section>
-
-          <RowGroup>
-            <Row
-              title="Name, days and muscles"
-              subtitle={changed.length ? 'Save or undo your changes first' : 'What it’s called, which days it trains, and whether it’s in the app'}
-              onPress={changed.length ? undefined : () => nav(`/programs/${split.key}/settings`)}
-            />
-            {changed.length > 0 && <Row title="Undo unsaved changes" destructive chevron={false} onPress={() => { setEdits({}); setOpen(null); }} />}
-          </RowGroup>
+          <p className="text-xs leading-4 text-slate-500">
+            {isReviewed
+              ? 'Unlock the program to change its slots.'
+              : 'Drag a slot to move it, even to another day. Slots change for both goals, unless the other is reviewed. ' + (isStrength(goal.goal_key) ? 'Sets, reps and rest change only for Strength.' : 'Sets carry over to Strength too, unless it has its own number; reps and rest don’t.')}
+            {level !== 'balanced' && ` ${levelLabel(level)} is worked out from Muscles; a day you change here has its own version, and stops following Muscles.`}
+            {' '}Warm-up, stretch and athleticism are only for looking: each takes one set off a later exercise if the day would run past its time.
+          </p>
         </div>
       </div>
 
@@ -300,31 +300,44 @@ function Editor({ scenario, data }: { scenario: Scenario; data: Programs }) {
   );
 }
 
+/** Something people can ask for on top, switched on to see what it does to the week. */
+function Extra({ label, hint, on, onChange }: { label: string; hint: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      title={hint}
+      onClick={() => onChange(!on)}
+      className={`flex h-[30px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold ${on ? 'bg-accent text-ink hover:bg-accent-pressed' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
+    >
+      <Icon name={on ? 'check' : 'plus'} size={11} width={3} /> {label}
+    </button>
+  );
+}
+
 /** Sets a week per body part, against an even share of this program's total. */
 function WeeklySets({ days, catalog, onGroup }: { days: LockedDay[]; catalog: Catalog; onGroup: (g: string) => void }) {
   const sets = perGroupSets(days);
-  const total = COVERAGE_GROUPS.reduce((n, g) => n + (sets[g] ?? 0), 0);
   return (
-    <Section title={`Sets a week · ${total}`} note="The second number is a balanced share of this program's sets. Tap one to see its muscles.">
-      <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
-        {COVERAGE_GROUPS.map((g) => {
-          const n = sets[g] ?? 0;
-          const target = n ? groupTarget(sets, g) : 0;
-          const status = n ? coverageStatus(n, target) : 'none';
-          return (
-            <button key={g} type="button" onClick={() => onGroup(g)} className="flex items-center gap-2.5 rounded-[14px] bg-slate-100 p-2 text-left hover:bg-slate-200">
-              <SlotPicture muscleId={null} group={g} catalog={catalog} size={40} />
-              <span className="min-w-0">
-                <span className="block truncate text-[15px] font-semibold leading-5">{GROUP_LABEL[g]}</span>
-                <span className={`block text-[13px] tabular-nums leading-[18px] ${status === 'under' ? 'font-semibold text-red-600' : status === 'over' ? 'font-semibold text-amber-700' : 'text-slate-500'}`}>
-                  {n ? `${n} of ${target}${status === 'under' ? ' · low' : status === 'over' ? ' · high' : ''}` : 'None'}
-                </span>
+    <section aria-label="Sets a week" className="grid grid-cols-2 gap-1.5 @md:grid-cols-4">
+      {COVERAGE_GROUPS.map((g) => {
+        const n = sets[g] ?? 0;
+        const target = n ? groupTarget(sets, g) : 0;
+        const status = n ? coverageStatus(n, target) : 'none';
+        return (
+          <button key={g} type="button" title={n ? `${n} sets a week. A balanced share would be ${target}.` : 'No sets'} onClick={() => onGroup(g)} className="flex h-[34px] items-center gap-1.5 rounded-[10px] bg-slate-100 px-1 text-left hover:bg-slate-200">
+            <SlotPicture muscleId={null} group={g} catalog={catalog} size={26} />
+            <span className="min-w-0 leading-[14px]">
+              <span className="block truncate text-xs font-semibold leading-[14px]">{GROUP_LABEL[g]}</span>
+              <span className={`block whitespace-nowrap text-xs tabular-nums leading-[14px] ${status === 'under' ? 'font-semibold text-red-600' : status === 'over' ? 'font-semibold text-amber-700' : 'text-slate-500'}`}>
+                {n ? `${n} of ${target}${status === 'under' ? ' · low' : status === 'over' ? ' · high' : ''}` : 'None'}
               </span>
-            </button>
-          );
-        })}
-      </div>
-    </Section>
+            </span>
+          </button>
+        );
+      })}
+    </section>
   );
 }
 
@@ -374,22 +387,28 @@ function GroupPanel({ group, days, catalog, onClose }: { group: string; days: Lo
   );
 }
 
-/** A warm-up or stretch circuit the app would add. It only shows. */
-function CircuitRow({ circuit, catalog }: { circuit: ExtraCircuit; catalog: Catalog }) {
-  const regions = [...new Set(circuit.regions)];
-  const groups = regions.flatMap((r) => REGION_GROUPS[r]);
+/** Something the app would add, tinted: it only shows. */
+function AddedRow({ picture, name, detail, title }: { picture: ReactNode; name: string; detail: string; title?: string }) {
   return (
-    <div className="relative flex min-h-[60px] items-center gap-3 bg-selected px-4 py-2">
-      <span className="absolute left-[68px] right-0 top-0 h-px bg-slate-200" />
-      <span className="block size-10 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <BodyCrop muscles={catalog.muscles.filter((m) => groups.includes(m.group_raw))} side="front" size={38} />
-      </span>
+    <div title={title} className="flex min-h-[44px] items-center gap-2 border-t border-slate-200 bg-selected px-2.5 py-1">
+      {picture}
       <span className="min-w-0">
-        <span className="block text-[15px] font-semibold leading-5">{circuit.name}</span>
-        <span className="block text-[13px] tabular-nums leading-[18px] text-slate-500">{regions.length > 1 ? 'Upper and lower body' : REGION_LABEL[regions[0]]} · {circuit.detail}</span>
+        <span className="block truncate text-[13px] font-semibold leading-[17px]">{name}</span>
+        <span className="block truncate text-xs tabular-nums leading-4 text-slate-500">{detail}</span>
       </span>
     </div>
   );
+}
+
+function CircuitRow({ circuit, catalog }: { circuit: ExtraCircuit; catalog: Catalog }) {
+  const regions = [...new Set(circuit.regions)];
+  const groups = regions.flatMap((r) => REGION_GROUPS[r]);
+  const picture = (
+    <span className="block size-7 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <BodyCrop muscles={catalog.muscles.filter((m) => groups.includes(m.group_raw))} side="front" size={26} />
+    </span>
+  );
+  return <AddedRow picture={picture} name={circuit.name} detail={circuit.detail.replace(' each', '')} title={`${regions.length > 1 ? 'Upper and lower body' : REGION_LABEL[regions[0]]} · ${circuit.detail}`} />;
 }
 
 function DayColumn({ day, minutes, strength, extras, plyo, locked, level, own, onFollow, onCopy, otherDays, catalog, open, drag, onOpen, onSlots, onPick, onMove, onDrag, onDrop }: {
@@ -429,23 +448,21 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, level, own, o
   const at = drag ? dropAt : null;
 
   return (
-    <section aria-label={WEEKDAY_NAME[day.weekday]} className="overflow-hidden rounded-[20px] border border-slate-200 bg-white">
-      <div className="flex flex-col gap-2 p-4 pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <span className="min-w-0">
-            <span className="block text-[13px] font-semibold text-slate-500">{WEEKDAY_NAME[day.weekday]}</span>
-            <h3 className="truncate text-xl font-bold leading-6">{day.dayName}</h3>
-          </span>
-          {slots.length > 0 && <button type="button" onClick={onCopy} className="shrink-0 text-[13px] font-semibold text-accent-text hover:underline">Copy to…</button>}
+    <section aria-label={WEEKDAY_NAME[day.weekday]} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div className="flex flex-col gap-1 px-2.5 pb-2 pt-2">
+        <div className="flex items-baseline justify-between gap-2 text-xs font-semibold">
+          <span className="text-slate-500">{WEEKDAY_NAME[day.weekday]}</span>
+          {slots.length > 0 && <button type="button" onClick={onCopy} className="shrink-0 text-accent-text hover:underline">Copy to…</button>}
         </div>
-        <span className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+        <h3 title={day.dayName} className="truncate text-[15px] font-bold leading-5">{day.dayName}</h3>
+        <span className="h-1 overflow-hidden rounded-full bg-slate-100">
           <span className={`block h-full rounded-full ${over ? 'bg-amber-500' : 'bg-accent'}`} style={{ width: `${Math.min(100, ((est + added) / (minutes + added)) * 100)}%` }} />
         </span>
-        <p className={`text-[13px] tabular-nums ${over ? 'font-semibold text-amber-700' : 'text-slate-500'}`}>
-          About {est + added} min{over ? `, ${est - minutes} over` : ''} · {sets} sets
+        <p className={`text-xs tabular-nums ${over ? 'font-semibold text-amber-700' : 'text-slate-500'}`}>
+          {est + added} min{over ? `, ${est - minutes} over` : ''} · {sets} sets
         </p>
         {own && (
-          <p className="text-[13px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Changed at {levelLabel(level)}.{!locked && <> <button type="button" onClick={onFollow} className="font-semibold text-accent-text hover:underline">Undo and follow again</button></>}
           </p>
         )}
@@ -453,14 +470,11 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, level, own, o
 
       {extras.warmup && slots.length > 0 && <CircuitRow circuit={warmupsFor(day)} catalog={catalog} />}
       {plyo && (
-        <div className="relative flex min-h-[60px] items-center gap-3 bg-selected px-4 py-2">
-          <span className="absolute left-[68px] right-0 top-0 h-px bg-slate-200" />
-          <CollectionPicture collection={catalog.musclesById.get(plyo.muscleId!)!} size={40} />
-          <span className="min-w-0">
-            <span className="block text-[15px] font-semibold leading-5">{slotInfo(plyo, catalog).name}</span>
-            <span className="block text-[13px] tabular-nums leading-[18px] text-slate-500">{plyo.reps.length} × {plyo.reps[0]} · {formatRest(plyo.rest)} rest</span>
-          </span>
-        </div>
+        <AddedRow
+          picture={<CollectionPicture collection={catalog.musclesById.get(plyo.muscleId!)!} size={28} />}
+          name={slotInfo(plyo, catalog).name}
+          detail={`${plyo.reps.length} × ${plyo.reps[0]} · ${formatRest(plyo.rest)} rest`}
+        />
       )}
       <ul
         onDragOver={(e) => {
@@ -492,7 +506,7 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, level, own, o
             }}
             className={`relative ${open === i ? 'bg-slate-50' : ''}`}
           >
-            <span className="absolute left-[68px] right-0 top-0 h-px bg-slate-200" />
+            <span className="absolute left-[46px] right-0 top-0 h-px bg-slate-200" />
             {(at === i || (at === slots.length && i === slots.length - 1)) && (
               <span className={`pointer-events-none absolute inset-x-3 z-10 h-[3px] rounded-full bg-accent ${at === i ? '-top-px' : '-bottom-px'}`} />
             )}
@@ -500,7 +514,7 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, level, own, o
               slot={open === i ? s : shown[i]}
               catalog={catalog}
               open={open === i}
-              note={open !== i && shown[i].reps.length < s.reps.length ? `was ${s.reps.length} sets` : null}
+              note={open !== i && shown[i].reps.length < s.reps.length ? `−${s.reps.length - shown[i].reps.length} set` : null}
               onPress={locked ? undefined : () => onOpen(open === i ? null : i)}
             />
             {open === i && (
@@ -526,9 +540,9 @@ function DayColumn({ day, minutes, strength, extras, plyo, locked, level, own, o
       </ul>
 
       {extras.stretch && slots.length > 0 && <CircuitRow circuit={stretchesFor(day)} catalog={catalog} />}
-      <div className={locked ? 'hidden' : 'p-4 pt-2'}>
-        <button type="button" onClick={() => onPick(null)} className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent-tint text-[15px] font-semibold text-accent-text hover:bg-accent/40">
-          <Icon name="plus" size={14} width={3} /> Add slot
+      <div className={locked ? 'hidden' : 'p-2'}>
+        <button type="button" onClick={() => onPick(null)} className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-accent-tint text-[13px] font-semibold text-accent-text hover:bg-accent/40">
+          <Icon name="plus" size={11} width={3} /> Add slot
         </button>
       </div>
     </section>

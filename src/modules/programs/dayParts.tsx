@@ -47,9 +47,9 @@ export function Stepper({ label, value, onChange, min, max, step = 1, format }: 
 }
 
 /** Two or three choices in one grey pill, the picked one white. */
-export function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ label, options, value, small, onChange }: { label: string; options: { value: T; label: string }[]; value: T; small?: boolean; onChange: (v: T) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-full bg-slate-100 p-1">
+    <div role="radiogroup" aria-label={label} className={`flex rounded-full bg-slate-100 ${small ? 'p-0.5' : 'p-1'}`}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -57,7 +57,7 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`flex-1 whitespace-nowrap rounded-full px-5 py-1.5 text-[15px] font-semibold ${o.value === value ? 'bg-white shadow-sm' : 'text-slate-500 hover:text-ink'}`}
+          className={`flex-1 whitespace-nowrap rounded-full font-semibold ${small ? 'px-3 py-1 text-[13px]' : 'px-5 py-1.5 text-[15px]'} ${o.value === value ? 'bg-white shadow-sm' : 'text-slate-500 hover:text-ink'}`}
         >
           {o.label}
         </button>
@@ -87,23 +87,24 @@ export function SlotLine({ slot, catalog, open, note, onPress }: { slot: DaySlot
   const muscleId = slot.muscleId ?? (slot.familyKey && catalog.exercises.find((e) => e.movement_family_key === slot.familyKey && e.primary_muscle_id)?.primary_muscle_id) ?? null;
   const uniform = reps.every((r) => r === reps[0]);
   return (
-    <button type="button" aria-expanded={onPress && open} disabled={!onPress} onClick={onPress} className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left enabled:hover:bg-slate-50">
-      <SlotPicture muscleId={muscleId} group={group} catalog={catalog} />
+    <button type="button" aria-expanded={onPress && open} disabled={!onPress} onClick={onPress} className="flex min-h-[44px] w-full items-center gap-2 px-2.5 py-1 text-left enabled:hover:bg-slate-50">
+      <SlotPicture muscleId={muscleId} group={group} catalog={catalog} size={28} />
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold leading-5">{name}</span>
-        <span className="block text-[13px] tabular-nums leading-[18px] text-slate-500">
+        <span className="flex items-baseline gap-1 text-[13px] leading-[17px]">
+          <span title={name} className="min-w-0 flex-1 truncate font-semibold">{name}</span>
+          {note && <span className="shrink-0 text-xs font-semibold text-accent-text">{note}</span>}
+        </span>
+        <span className="block text-xs tabular-nums leading-4 text-slate-500">
           {reps.length} × {uniform ? reps[0] : reps.join(', ')} · {formatRest(rest)} rest
-          {note && <span className="font-semibold text-accent-text"> · {note}</span>}
         </span>
       </span>
-      {onPress && <Icon name="next" size={13} width={2.5} className={`text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`} />}
     </button>
   );
 }
 
 const Line = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex items-center justify-between gap-2">
-    <span className="text-[15px]">{label}</span>
+    <span className="text-[13px]">{label}</span>
     {children}
   </div>
 );
@@ -117,11 +118,11 @@ export function SlotEditor({ slot, onChange, children }: { slot: DaySlot; onChan
   const [each, setEach] = useState(() => reps.some((r) => r !== reps[0]));
   const split = each || reps.some((r) => r !== reps[0]);
   return (
-    <div className="flex flex-col gap-2.5 px-4 pb-4 pt-1">
+    <div className="flex flex-col gap-2 px-2.5 pb-3 pt-1">
       <Line label="Sets"><Stepper label="sets" value={reps.length} min={1} max={10} onChange={(n) => put({ reps: fit(reps, n) })} /></Line>
       {split ? (
         reps.map((r, i) => (
-          <Line key={i} label={`Set ${i + 1} reps`}>
+          <Line key={i} label={`Set ${i + 1}`}>
             <Stepper label={`reps in set ${i + 1}`} value={r} min={1} max={100} onChange={(v) => put({ reps: reps.map((x, j) => (j === i ? v : x)) })} />
           </Line>
         ))
