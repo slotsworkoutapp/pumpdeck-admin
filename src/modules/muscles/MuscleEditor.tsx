@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { v5 as uuidv5 } from 'uuid';
 import { Icon, Row, RowGroup, Section, SelectRow, SheetBar, SwitchRow, TextRow, Tile } from '../../components/appUi';
-import { BODY_SPOTS, BodyCrop, samePicture } from '../../components/BodyCrop';
+import { BODY_SPOTS, BodyCrop, samePicture, spotsFor } from '../../components/BodyCrop';
 import { GROUP_ORDER } from '../../lib/bodymap';
 import { COLLECTION_COLORS, COLLECTION_ICONS, DEFAULT_COLLECTION_ICON } from '../../lib/collectionStyle';
 import { useCatalog, type Catalog, type ContentMuscle } from '../../lib/content';
@@ -58,7 +58,7 @@ function Editor({ muscle, startAs, catalog }: { muscle: ContentMuscle | null; st
   const isCollection = form.group_raw === 'focus';
   const word = isCollection ? 'collection' : 'muscle';
   const changed = JSON.stringify(form) !== JSON.stringify(start);
-  const spots = BODY_SPOTS[form.group_raw] ?? [];
+  const spots = spotsFor(form.group_raw, muscle?.id);
   const isCardio = !!muscle && isCollection && muscle.name.trim().toLowerCase() === 'cardio';
   const using = muscle ? exercisesUsing(catalog, muscle.id) : [];
   // The ones filed here; a muscle that's only also worked would list half the catalog.
@@ -116,7 +116,7 @@ function Editor({ muscle, startAs, catalog }: { muscle: ContentMuscle | null; st
           {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-[15px] text-red-600">{error}</p>}
 
           <div className="grid place-items-center">
-            {isCollection ? <CollectionPicture collection={form} size={112} /> : <BodyCrop muscles={[{ id: '', ...form }]} size={128} />}
+            {isCollection ? <CollectionPicture collection={form} size={112} /> : <BodyCrop muscles={[{ id: muscle?.id ?? '', ...form }]} size={128} />}
           </div>
 
           {!muscle && (
@@ -150,7 +150,7 @@ function Editor({ muscle, startAs, catalog }: { muscle: ContentMuscle | null; st
                   return (
                     <Tile
                       key={s.id}
-                      picture={<BodyCrop muscles={[{ id: '', ...form, body_map_id: s.id }]} size={44} />}
+                      picture={<BodyCrop muscles={[{ id: muscle?.id ?? '', ...form, body_map_id: s.id }]} size={44} />}
                       name={s.label}
                       on={on}
                       onPress={() => !on && put({ body_map_id: s.id })}

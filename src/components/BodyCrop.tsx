@@ -4,8 +4,8 @@ import { GROUP_COLORS } from '../lib/bodymap';
 import type { ContentMuscle } from '../lib/content';
 
 // The Slots app's small body pictures: a figure zoomed onto the lit muscles
-// (slots-app/src/features/catalog/body-map.tsx, BodyCrop). MAP and BOXES are
-// copies of that file's; the outlines are bodyShapes.json. Male figure only:
+// (slots-app/src/features/catalog/body-map.tsx, BodyCrop). MAP, BOXES and the
+// Core rule are copies of that file's; the outlines are bodyShapes.json. Male figure only:
 // the dashboard has no signed-in body to match.
 
 type Side = 'front' | 'back';
@@ -30,6 +30,7 @@ const MAP: Record<string, SideSlugs> = {
   biceps: { front: ['biceps'], back: [], home: 'front' },
   triceps: { front: ['triceps'], back: ['triceps'], home: 'back' },
   forearm: { front: ['forearm'], back: ['forearm'], home: 'front' },
+  core: { front: ['abs', 'obliques'], back: [], home: 'front' },
   abs: { front: ['abs'], back: [], home: 'front' },
   'upper-abs': { front: ['abs'], back: [], home: 'front' },
   'lower-abs': { front: ['abs'], back: [], home: 'front' },
@@ -48,6 +49,15 @@ const MAP: Record<string, SideSlugs> = {
   neck: { front: ['neck'], back: ['neck'], home: 'front' },
 };
 
+/** The Core muscle. Its id comes from its name, so it's the same here and in every account. */
+const CORE_MUSCLE_ID = '18880efd-5ab7-5aec-8aa8-0ef954a876a4';
+
+/**
+ * The regions a muscle lights. Core is saved as "abs", the same as Upper Abs
+ * and Lower Abs, but it means the whole core, obliques too.
+ */
+const regionsOf = (m: ContentMuscle): SideSlugs | undefined => MAP[m.body_map_id === 'abs' && m.id === CORE_MUSCLE_ID ? 'core' : (m.body_map_id ?? '')];
+
 /** The spots worth offering in each group. Ids left out draw the same picture as one here. */
 export const BODY_SPOTS: Record<string, { id: string; label: string }[]> = {
   chest: [{ id: 'chest', label: 'Chest' }],
@@ -62,6 +72,10 @@ export const BODY_SPOTS: Record<string, { id: string; label: string }[]> = {
   triceps: [{ id: 'triceps', label: 'Triceps' }],
   forearms: [{ id: 'forearm', label: 'Forearms' }],
 };
+
+/** The spots to offer one muscle: its group's, with Core's "abs" named for all it lights. */
+export const spotsFor = (group: string, muscleId: string | undefined) =>
+  (BODY_SPOTS[group] ?? []).map((s) => (muscleId === CORE_MUSCLE_ID && s.id === 'abs' ? { ...s, label: 'Abs and sides' } : s));
 
 /** True when two body map ids light up the same regions. */
 export const samePicture = (a: string | null, b: string | null) => a === b || (!!a && !!b && !!MAP[a] && !!MAP[b] && JSON.stringify([MAP[a].front, MAP[a].back]) === JSON.stringify([MAP[b].front, MAP[b].back]));
@@ -118,12 +132,12 @@ export const BodyCrop = memo(function BodyCrop({
   /** How much of the square the lit area fills. */
   fill?: number;
 }) {
-  const homes = muscles.map((m) => MAP[m.body_map_id ?? '']?.home).filter(Boolean);
+  const homes = muscles.map((m) => regionsOf(m)?.home).filter(Boolean);
   const side: Side = given ?? (homes.length && !homes.includes('front') ? 'back' : 'front');
 
   const lit = new Map<string, string>();
   for (const m of muscles) {
-    for (const slug of MAP[m.body_map_id ?? '']?.[side] ?? []) lit.set(slug, GROUP_COLORS[m.group_raw] ?? '#606873');
+    for (const slug of regionsOf(m)?.[side] ?? []) lit.set(slug, GROUP_COLORS[m.group_raw] ?? '#606873');
   }
   const boxes = [...lit.keys()].map((s) => BOXES[side][s]).filter(Boolean);
   const [x0, y0, x1, y1] = boxes.length
@@ -150,7 +164,7 @@ export function BodyPair({ muscles, height }: { muscles: ContentMuscle[]; height
   return (
     <span className="flex justify-center">
       {(['front', 'back'] as const).map((side) => {
-        const lit = new Map(muscles.flatMap((m) => (MAP[m.body_map_id ?? '']?.[side] ?? []).map((slug) => [slug, GROUP_COLORS[m.group_raw]] as const)));
+        const lit = new Map(muscles.flatMap((m) => (regionsOf(m)?.[side] ?? []).map((slug) => [slug, GROUP_COLORS[m.group_raw]] as const)));
         return (
           <svg key={side} width={height / 2} height={height} viewBox={`${OFFSET[side]} 0 ${FIGURE_W} ${FIGURE_H}`} aria-hidden>
             {shapes[side].map((s, i) => (
